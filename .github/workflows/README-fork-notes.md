@@ -28,7 +28,7 @@ Outside `.github/`, the port adds:
 | Path | Origin | Notes |
 |---|---|---|
 | `scripts/mar_gate.py` | copied byte-identical from `ax-trax@origin/beta` | git blob `a5c9d3b7768341d5036bacc5d0a796ed4b18e202`. Pure decision logic; the workflow does all network I/O. Stdlib only, no new dependency |
-| `osv-scanner.toml` | new | Owner-approved, time-boxed OSV ignores. Currently empty of exceptions |
+| `osv-scanner.toml` | new | Owner-approved, time-boxed OSV ignores: `chromadb` until 2027-04-30 and `orjson` until 2027-03-26 (approved 2026-12-26). The reasons are in the file |
 
 ## Two deliberate differences from the shared `security.yml` baseline
 

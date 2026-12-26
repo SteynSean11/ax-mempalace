@@ -1613,7 +1613,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "requests", specifier = ">=2.31" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4.0" },
-    { name = "tokenizers", specifier = ">=0.23.3" },
+    { name = "tokenizers", specifier = ">=0.23.3,<1" },
 ]
 provides-extras = ["dev", "spellcheck", "gpu", "dml", "coreml", "http"]
 
