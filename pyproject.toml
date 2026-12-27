@@ -30,7 +30,8 @@ dependencies = [
     "requests>=2.31",
     "huggingface-hub>=2.4.0",
     "onnxruntime>=1.23",
-    "tokenizers>=0.23.3",
+    # tokenizers 1.0 removed Tokenizer.enable_truncation, which chromadb 1.5.9 calls.
+    "tokenizers>=0.23.3,<1",
 ]
 
 [project.urls]

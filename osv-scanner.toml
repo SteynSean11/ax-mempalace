@@ -93,3 +93,52 @@ reason = "Alias of PYSEC-2026-3814 (chromadb code injection); no fixed release e
 id = "GHSA-xph7-9rjv-w5fr"
 ignoreUntil = 2027-04-30
 reason = "Alias of PYSEC-2026-3815 (chromadb SimpleRBACAuthorizationProvider tenant scoping); no fixed release exists. Same approval and expiry."
+
+# ---------------------------------------------------------------------------
+# orjson: no fixed release exists (4 advisories, 8 ids)
+# ---------------------------------------------------------------------------
+# orjson 3.13.0 is the newest release on PyPI and is affected by all four.
+# Only chromadb pulls it in. chromadb 1.5.9 uses it in its HTTP client and its
+# HTTP server, and mempalace uses neither: it opens the store in process.
+# Approved by Sean Steyn 2026-12-26 for 90 days. Re-check for a release newer
+# than 3.13.0 before the expiry, and confirm that it really fixes the code.
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406"
+ignoreUntil = 2027-03-26
+reason = "orjson.dumps() heap buffer overflow when closing nested arrays (CVSS 9.8). NO FIXED RELEASE EXISTS: 3.13.0 is the newest and is affected. Pulled in only by chromadb, which uses it in its HTTP client and server; mempalace uses neither. Approved by Sean Steyn 2026-12-26 for 90 days; re-review by expiry or when a fix ships."
+
+[[IgnoredVulns]]
+id = "GHSA-x24x-6cph-g679"
+ignoreUntil = 2027-03-26
+reason = "Alias of PYSEC-2026-4406; same approval and expiry."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404"
+ignoreUntil = 2027-03-26
+reason = "orjson.dumps() heap buffer overflow for strings followed by numbers (CVSS 8.4). NO FIXED RELEASE EXISTS: 3.13.0 is the newest and is affected. Pulled in only by chromadb, which uses it in its HTTP client and server; mempalace uses neither. Approved by Sean Steyn 2026-12-26 for 90 days; re-review by expiry or when a fix ships."
+
+[[IgnoredVulns]]
+id = "GHSA-gxwc-9pfr-x84p"
+ignoreUntil = 2027-03-26
+reason = "Alias of PYSEC-2026-4404; same approval and expiry."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4403"
+ignoreUntil = 2027-03-26
+reason = "orjson.loads() can swap object keys on a hash collision (CVSS 8.2). NO FIXED RELEASE EXISTS: 3.13.0 is the newest and is affected. Pulled in only by chromadb, which uses it in its HTTP client and server; mempalace uses neither. Approved by Sean Steyn 2026-12-26 for 90 days; re-review by expiry or when a fix ships."
+
+[[IgnoredVulns]]
+id = "GHSA-8w9h-qcf8-jg86"
+ignoreUntil = 2027-03-26
+reason = "Alias of PYSEC-2026-4403; same approval and expiry."
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405"
+ignoreUntil = 2027-03-26
+reason = "orjson.loads() use after free on a released memoryview (CVSS 6.8). NO FIXED RELEASE EXISTS: 3.13.0 is the newest and is affected. Pulled in only by chromadb, which uses it in its HTTP client and server; mempalace uses neither. Approved by Sean Steyn 2026-12-26 for 90 days; re-review by expiry or when a fix ships."
+
+[[IgnoredVulns]]
+id = "GHSA-xx49-6mph-j9xm"
+ignoreUntil = 2027-03-26
+reason = "Alias of PYSEC-2026-4405; same approval and expiry."
