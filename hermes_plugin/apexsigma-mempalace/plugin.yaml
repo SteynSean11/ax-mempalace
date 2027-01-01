@@ -1,6 +1,7 @@
 name: apexsigma-mempalace
 label: ApexSigma MemPalace (read-only pilot)
 kind: standalone
+provides_middleware: [llm_request]
 version: 0.1.0
 description: >
   Read-only Hermes memory provider for MemPalace through the ApexSigma Gateway

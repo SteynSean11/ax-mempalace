@@ -44,9 +44,16 @@ class EnvelopeValidationTests(unittest.TestCase):
             "not-an-object",
             {"server": "apexsigma_mempalace_hub", "result": {}},
             {"success": True, "server": "apexsigma_mempalace_hub"},
-            {"success": True, "server": "apexsigma_mempalace_hub", "result": {"is_error": False, "content": []}},
-            {"success": True, "server": "apexsigma_mempalace_hub",
-             "result": {"is_error": False, "content": [{"type": "image", "text": "{}"}]}},
+            {
+                "success": True,
+                "server": "apexsigma_mempalace_hub",
+                "result": {"is_error": False, "content": []},
+            },
+            {
+                "success": True,
+                "server": "apexsigma_mempalace_hub",
+                "result": {"is_error": False, "content": [{"type": "image", "text": "{}"}]},
+            },
             envelope([], inner="not-json"),
             envelope([], inner=json.dumps({"other": []})),
             envelope([], inner=json.dumps(["not", "an", "object"])),
@@ -68,25 +75,33 @@ class GatewayClientTests(unittest.TestCase):
         self.assertEqual(tool_name, "serve")
         self.assertEqual(timeout_s, 2.0)
         self.assertEqual(arguments["tool_name"], "mempalace_search")
-        self.assertEqual(arguments["params"], {"query": "hello", "wing": "hermes-memory-tyr", "limit": 3})
+        self.assertEqual(
+            arguments["params"], {"query": "hello", "wing": "hermes-memory-tyr", "limit": 3}
+        )
         self.assertNotIn("wing", arguments)  # no unscoped direct search
 
     def test_client_maps_transport_timeout(self):
         transport = FakeTransport(TimeoutError("slow"))
         with self.assertRaises(GatewayError) as caught:
-            GatewayClient(transport).search(query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10)
+            GatewayClient(transport).search(
+                query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10
+            )
         self.assertEqual(caught.exception.failure_class, "timeout")
 
     def test_client_does_not_swallow_gateway_error(self):
         transport = FakeTransport(GatewayError("auth", "HTTP 401"))
         with self.assertRaises(GatewayError) as caught:
-            GatewayClient(transport).search(query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10)
+            GatewayClient(transport).search(
+                query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10
+            )
         self.assertEqual(caught.exception.failure_class, "auth")
 
     def test_error_is_not_reported_as_success(self):
         transport = FakeTransport(envelope([], is_error=True))
         with self.assertRaises(GatewayError) as caught:
-            GatewayClient(transport).search(query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10)
+            GatewayClient(transport).search(
+                query="q", wing="hermes-memory-tyr", limit=1, timeout_ms=10
+            )
         self.assertEqual(caught.exception.failure_class, "mcp_error")
 
 
@@ -97,7 +112,9 @@ def _rpc_reply(message, result):
 class HttpTransportTests(unittest.TestCase):
     SECRET = "SENTINEL-SECRET-DO-NOT-LEAK"
 
-    def _session_transport(self, calls, *, tool_error=None, response_content_type="application/json"):
+    def _session_transport(
+        self, calls, *, tool_error=None, response_content_type="application/json"
+    ):
         def post(url, headers, body, timeout_s):
             message = json.loads(body)
             calls.append((message, dict(headers)))
@@ -111,7 +128,11 @@ class HttpTransportTests(unittest.TestCase):
                 return 202, {}, b""
             if message["method"] == "tools/call":
                 if tool_error is not None:
-                    return 200, {"Content-Type": "application/json"}, _rpc_reply(message, {"isError": True})
+                    return (
+                        200,
+                        {"Content-Type": "application/json"},
+                        _rpc_reply(message, {"isError": True}),
+                    )
                 inner = json.dumps(envelope([row("hermes-memory-tyr", "ok", row_id="d1")]))
                 result = {"isError": False, "content": [{"type": "text", "text": inner}]}
                 payload = _rpc_reply(message, result)
@@ -130,11 +151,18 @@ class HttpTransportTests(unittest.TestCase):
         calls = []
         transport = self._session_transport(calls)
         outer = transport.call(
-            "serve", {"tool_name": "mempalace_search", "params": {"query": "q", "wing": "hermes-memory-tyr"}}, 2.0
+            "serve",
+            {
+                "tool_name": "mempalace_search",
+                "params": {"query": "q", "wing": "hermes-memory-tyr"},
+            },
+            2.0,
         )
         self.assertEqual(outer["server"], "apexsigma_mempalace_hub")
-        self.assertEqual([m["method"] for m, _ in calls],
-                         ["initialize", "notifications/initialized", "tools/call"])
+        self.assertEqual(
+            [m["method"] for m, _ in calls],
+            ["initialize", "notifications/initialized", "tools/call"],
+        )
         tools_call, headers = calls[-1]
         self.assertEqual(tools_call["params"]["name"], "serve")
         self.assertEqual(tools_call["params"]["arguments"]["tool_name"], "mempalace_search")
@@ -168,7 +196,9 @@ class HttpTransportTests(unittest.TestCase):
         def post(url, headers, body, timeout_s):
             return 403, {}, b""
 
-        transport = McpHttpTransport("http://127.0.0.1:8787/mcp", {"Authorization": "Bearer x"}, post=post)
+        transport = McpHttpTransport(
+            "http://127.0.0.1:8787/mcp", {"Authorization": "Bearer x"}, post=post
+        )
         with self.assertRaises(GatewayError) as caught:
             transport.call("serve", {}, 1.0)
         self.assertEqual(caught.exception.failure_class, "auth")

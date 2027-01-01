@@ -60,7 +60,7 @@ plugins:
           max_results: 3
           max_chars: 1500
           timeout_ms: 2000
-        allowed_models: []           # empty => owner-approved OpenAI/Anthropic prefixes
+        allowed_models: []           # optional restriction; never grants a route
 ```
 
 The Gateway URL and `Authorization` header come from the profile's existing
@@ -71,10 +71,15 @@ are never in plugin settings, logs or output.
 
 ```bash
 python3 -m unittest discover -s hermes_plugin/apexsigma-mempalace/tests -v
+# From the repo root with the installed Hermes Python, not a source-tree override:
+for mode in in_process host; do
+  env -i PATH="$PATH" TMPDIR="$TMPDIR" "$(command -v python3)" -B hermes_plugin/tests/route_smoke.py "$mode" || exit 1
+done
 ```
 
-The suite uses a scripted fake Gateway transport and never contacts a live
-service. It needs the installed Hermes `agent.memory_provider` module on
+The unit suite uses a scripted fake transport. The smoke test loads the real
+Hermes plugin manager with a disposable home and a loopback fixture Gateway.
+Neither test calls an inference service or the production Gateway. It needs the installed Hermes `agent.memory_provider` module on
 `PYTHONPATH` (the test bootstrap falls back to `HERMES_AGENT_DIR` or
 `~/.hermes/hermes-agent`).
 
@@ -88,11 +93,21 @@ config loading and the AT-07 no-write proof.
   dry-run through the configured `tyr` Gateway completed without error and
   returned no rows; full AT-02 evidence with a populated approved wing is still
   required.
-- `queue_prefetch` is a deliberate no-op; `prefetch` performs one bounded,
-  synchronous recall (Hermes already bounds it on a background thread).
-- Model gate relies on the `model` passed to `on_turn_start`; if no model has been
-  observed, recall is disabled (MP-RECALL-007 fail-closed). Only approved models
-  (OpenAI/Anthropic prefixes or configured `allowed_models`) get recall.
+- `on_turn_start` supplies a model, not an inference destination. `prefetch` returns
+  empty text so Hermes cannot persist or replay private excerpts on a fallback.
+  It holds a bounded scrubbed query and an exact content fingerprint in memory.
+- `llm_request` checks **each attempt before lookup or cache access**. Only direct
+  `openai` (`https://api.openai.com/v1`) and `anthropic` (`https://api.anthropic.com`
+  or its `/v1` root) routes with matching model families qualify. No aliases,
+  proxies, custom endpoints or Codex routes. Model patterns only narrow access.
+  Missing metadata or unavailable middleware means no automatic recall.
+- Pilot scope: primary text turns only. A session, turn, model or last-user-text
+  mismatch skips injection, including unsupported message shapes and tool follow-ups.
+  The middleware edits a copy, not history. Its bounded worker can time out without
+  blocking inference indefinitely; native prefetch status cannot announce a late hit.
+- Trusted boundary: Hermes supplies resolved route metadata and rebuilds each attempt.
+  Verify the deployed transport and any later middleware before activation. This is
+  not a network firewall and does not remove text already present in history.
 - Caller identity / wing isolation is enforced by the Gateway (OD-03); this
   provider's `profile` label is not an authorization boundary.
 - Cache is process-memory only (TTL 300s, per session/profile), so it disappears

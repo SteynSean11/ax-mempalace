@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
@@ -9,7 +10,13 @@ import time
 from collections import Counter
 from typing import Any, Optional
 
-from agent.memory_provider import MemoryProvider, RecallStatus, is_trivial_prompt
+from agent.memory_context import build_memory_context_block
+from agent.memory_provider import (
+    MemoryProvider,
+    RecallStatus,
+    is_trivial_prompt,
+    spawn_context_thread,
+)
 
 from .gateway import GatewayClient, GatewayError, McpHttpTransport
 from .schemas import (
@@ -86,8 +93,12 @@ class Provider(MemoryProvider):
         self._agent_context = "primary"
         self._session_id = ""
         self._model = ""
+        self._pending: tuple[str, str, str] | None = None
+        self._request_turn = ""
+        self._registration = None
+        self._busy = threading.Lock()
         self._last_status: Optional[RecallStatus] = None
-        self._cache: dict[tuple[str, str, str], tuple[float, str, int]] = {}
+        self._cache: dict[tuple[str, ...], tuple[float, str, int]] = {}
         self._lock = threading.RLock()
         self._stats: Counter[str] = Counter()
 
@@ -108,7 +119,7 @@ class Provider(MemoryProvider):
         self._hermes_home = str(home) if home else None
         self._agent_context = str(kwargs.get("agent_context") or "primary")
         self._session_id = session_id or ""
-        self._model = str(kwargs.get("model") or "")
+        self._reset_turn()
         self._resolved = False
         self._resolve_failed = False
         self._resolve_error = ""
@@ -122,50 +133,117 @@ class Provider(MemoryProvider):
         return ""
 
     def prefetch(self, query: str, *, session_id: str = "") -> str:
-        self._last_status = None
-        try:
-            if not self._resolve() or self._settings is None or self._client is None:
+        # Hermes replays prefetch text on fallback. Keep only the scrubbed question here.
+        with self._lock:
+            self._pending = None
+            self._last_status = None
+            if not session_id or session_id != self._session_id or self._agent_context != "primary":
                 return ""
-            settings = self._settings
-            if settings.write_mode != "off":
-                return ""
-            if is_trivial_prompt(query):
-                self._stats["skipped_trivial"] += 1
-                return ""
-            if not model_allowed(self._model, settings.allowed_models):
+            if not self._model:
                 self._stats["skipped_model"] += 1
-                return ""
-            normalized = _normalize_text(query)[:_MAX_QUERY_CHARS]
-            if not normalized:
-                return ""
-            session = session_id or self._session_id
-            key = (settings.profile, session, normalized)
-            now = time.monotonic()
-            with self._lock:
-                cached = self._cache.get(key)
-            if cached is not None and now - cached[0] <= DEFAULT_CACHE_TTL_S:
+            elif not query or is_trivial_prompt(query):
+                self._stats["skipped_trivial"] += 1
+            elif self._resolve():
+                self._pending = (
+                    self._model,
+                    hashlib.sha256(query.encode()).hexdigest(),
+                    _normalize_text(query)[:_MAX_QUERY_CHARS],
+                )
+        return ""
+
+    def inject_request(
+        self, *, request, session_id="", turn_id="", provider="", base_url="", model="", **kwargs
+    ):
+        """Decorate a fresh outbound request only, never the transcript or retry source."""
+        with self._lock:
+            pending, settings = self._pending, self._settings
+            if not pending or not settings or session_id != self._session_id or not turn_id:
+                return None
+            if self._request_turn and self._request_turn != turn_id:
+                return None
+            self._request_turn = turn_id
+            self._last_status = None
+            if (
+                not model_allowed(
+                    model, settings.allowed_models, provider=provider, base_url=base_url
+                )
+                or model != pending[0]
+            ):
+                self._stats["skipped_model"] += 1
+                return None
+            if not isinstance(request, dict) or any(
+                k in request for k in ("base_url", "api_base", "input", "provider")
+            ):
+                return None
+            messages = request.get("messages")
+            if (
+                request.get("model") != model.removeprefix(provider + "/")
+                or not isinstance(messages, list)
+                or not messages
+            ):
+                return None
+            last = messages[-1]
+            if not isinstance(last, dict) or last.get("role") != "user":
+                return None
+            body = last.get("content")
+            if not isinstance(body, str) or hashlib.sha256(body.encode()).hexdigest() != pending[1]:
+                return None
+            key = (session_id, provider, base_url, model, pending[1])
+            cached = self._cache.get(key)
+            if cached and time.monotonic() - cached[0] <= DEFAULT_CACHE_TTL_S:
                 self._stats["cache_hits"] += 1
-                context, count = cached[1], cached[2]
-                if context:
-                    self._last_status = RecallStatus(provider_label=PROVIDER_ID, count=count)
-                return context
-            context, count = self._recall(settings, normalized)
-            with self._lock:
+                context, count = cached[1:]
+            else:
+                cached = None
+        if not cached:
+            context, count = self._bounded_recall(settings, pending[2])
+        with self._lock:
+            if self._pending is not pending or self._request_turn != turn_id:
+                return None
+            if not cached:
+                now = time.monotonic()
                 self._prune_cache(now)
                 self._cache[key] = (now, context, count)
-            if context:
-                self._last_status = RecallStatus(provider_label=PROVIDER_ID, count=count)
-            return context
-        except Exception as exc:  # fail open for Hermes; log only the class
-            self._stats["errors"] += 1
-            logger.warning("apexsigma-mempalace recall error: %s", type(exc).__name__)
-            return ""
+            if not context:
+                return None
+            self._last_status = RecallStatus(provider_label=PROVIDER_ID, count=count)
+            content = build_memory_context_block(context) + "\n\n" + body
+            updated = [*messages[:-1], {**last, "content": content}]
+            return {"source": PROVIDER_ID, "request": {**request, "messages": updated}}
+
+    def _bounded_recall(self, settings: Settings, query: str) -> tuple[str, int]:
+        # The manager's prefetch timeout does not cover request middleware.
+        if not self._busy.acquire(blocking=False):
+            return "", 0
+        result = ("", 0)
+
+        def run():
+            nonlocal result
+            try:
+                result = self._recall(settings, query)
+            except Exception as exc:
+                self._stats["errors"] += 1
+                logger.warning("apexsigma-mempalace recall error: %s", type(exc).__name__)
+            finally:
+                self._busy.release()
+
+        try:
+            worker = spawn_context_thread(run, name="apexsigma-recall")
+            worker.start()
+        except Exception:
+            self._busy.release()
+            return "", 0
+        worker.join(settings.timeout_ms / 1000)
+        if worker.is_alive():
+            self._stats["error_timeout"] += 1
+            return "", 0
+        return result
 
     def recall_status(self) -> Optional[RecallStatus]:
         return self._last_status
 
     def queue_prefetch(self, query: str, *, session_id: str = "") -> None:
-        """Background pre-warm is intentionally disabled; prefetch is already bounded."""
+        """No Gateway lookup before route approval."""
         return None
 
     def sync_turn(self, user_content: str, assistant_content: str, **kwargs) -> None:
@@ -173,13 +251,20 @@ class Provider(MemoryProvider):
         return None
 
     def on_turn_start(self, turn_number: int, message: str, **kwargs) -> None:
-        self._model = str(kwargs.get("model") or "")
+        self._reset_turn(kwargs.get("model"))
+
+    def _reset_turn(self, model=None):
+        with self._lock:
+            self._pending = None
+            self._request_turn = ""
+            self._model = model if isinstance(model, str) else ""
+            self._last_status = None
 
     def on_session_end(self, messages: list[dict[str, Any]]) -> None:
-        """No-op: no diary/checkpoint writes in read-only mode."""
-        return None
+        self._reset_turn()
 
     def on_session_switch(self, new_session_id: str, **kwargs) -> None:
+        self._reset_turn()
         self._session_id = new_session_id or ""
         with self._lock:
             self._cache.clear()
@@ -204,6 +289,10 @@ class Provider(MemoryProvider):
         return []
 
     def shutdown(self) -> None:
+        self._reset_turn()
+        if self._registration is not None:
+            self._registration.dispose()
+            self._registration = None
         with self._lock:
             self._cache.clear()
         self._last_status = None
@@ -218,7 +307,9 @@ class Provider(MemoryProvider):
     def _load_config(self) -> dict[str, Any]:
         from hermes_cli.config_store import ConfigLayer, ConfigStore
 
-        store = ConfigStore.for_home(self._hermes_home) if self._hermes_home else ConfigStore.active()
+        store = (
+            ConfigStore.for_home(self._hermes_home) if self._hermes_home else ConfigStore.active()
+        )
         config = store.read(ConfigLayer.MERGED, readonly=True)
         return config if isinstance(config, dict) else {}
 
@@ -242,14 +333,22 @@ class Provider(MemoryProvider):
                 transport = self._transport_override
             else:
                 raw_server = _nested(config, ("mcp_servers", GATEWAY_SERVER_ID))
-                if not isinstance(raw_server, dict) or not isinstance(raw_server.get("url"), str) or not raw_server["url"]:
+                if (
+                    not isinstance(raw_server, dict)
+                    or not isinstance(raw_server.get("url"), str)
+                    or not raw_server["url"]
+                ):
                     raise SettingsError("mcp_servers.apexsigma-gateway.url is not configured")
                 # The merged config keeps ${VAR} templates. Resolve them through
                 # Hermes' own MCP interpolation (profile secret scope), then fail
                 # closed if anything is still unresolved rather than sending a
                 # literal placeholder as a bearer token.
                 from pathlib import Path
-                from agent.secret_scope import build_profile_secret_scope, reset_secret_scope, set_secret_scope
+                from agent.secret_scope import (
+                    build_profile_secret_scope,
+                    reset_secret_scope,
+                    set_secret_scope,
+                )
                 from tools.mcp.transport import _interpolate_env_vars, _require_rendered_remote
 
                 scope_token = None
@@ -265,7 +364,11 @@ class Provider(MemoryProvider):
                 finally:
                     if scope_token is not None:
                         reset_secret_scope(scope_token)
-                if not isinstance(server, dict) or not isinstance(server.get("url"), str) or not server["url"]:
+                if (
+                    not isinstance(server, dict)
+                    or not isinstance(server.get("url"), str)
+                    or not server["url"]
+                ):
                     raise SettingsError("mcp_servers.apexsigma-gateway.url is not configured")
                 url = server["url"]
                 if not url.startswith(("http://", "https://")):
@@ -295,7 +398,10 @@ class Provider(MemoryProvider):
         for wing in settings.allowed_read_wings:
             try:
                 found = self._client.search(
-                    query=query, wing=wing, limit=settings.max_results, timeout_ms=settings.timeout_ms
+                    query=query,
+                    wing=wing,
+                    limit=settings.max_results,
+                    timeout_ms=settings.timeout_ms,
                 )
             except GatewayError as exc:
                 self._stats["errors"] += 1
@@ -363,7 +469,9 @@ class Provider(MemoryProvider):
         return "".join(parts), count
 
     def _prune_cache(self, now: float) -> None:
-        expired = [key for key, entry in self._cache.items() if now - entry[0] > DEFAULT_CACHE_TTL_S]
+        expired = [
+            key for key, entry in self._cache.items() if now - entry[0] > DEFAULT_CACHE_TTL_S
+        ]
         for key in expired:
             self._cache.pop(key, None)
         while len(self._cache) > _MAX_CACHE_ENTRIES:

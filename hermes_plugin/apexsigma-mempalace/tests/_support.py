@@ -14,10 +14,14 @@ from pathlib import Path
 def _ensure_hermes_on_path() -> None:
     try:
         import agent.memory_provider  # noqa: F401
+
         return
     except ImportError:
         pass
-    for candidate in (os.environ.get("HERMES_AGENT_DIR"), str(Path.home() / ".hermes" / "hermes-agent")):
+    for candidate in (
+        os.environ.get("HERMES_AGENT_DIR"),
+        str(Path.home() / ".hermes" / "hermes-agent"),
+    ):
         if candidate and (Path(candidate) / "agent" / "memory_provider.py").is_file():
             sys.path.insert(0, candidate)
             return
@@ -88,10 +92,50 @@ def envelope(rows, *, server=CANONICAL_HUB_SERVER_ID, success=True, is_error=Fal
 
 
 def make_provider(transport, settings=None, *, session_id="sess-1", model=APPROVED_MODEL):
-    provider = Provider(settings=copy.deepcopy(settings if settings is not None else SETTINGS), transport=transport)
+    provider = Provider(
+        settings=copy.deepcopy(settings if settings is not None else SETTINGS), transport=transport
+    )
     provider.initialize(session_id, hermes_home="/nonexistent")
     provider.on_turn_start(1, "turn", model=model)
     return provider
+
+
+def attempt(
+    instance,
+    query,
+    *,
+    session_id="sess-1",
+    turn_id="turn-1",
+    model=APPROVED_MODEL,
+    provider="anthropic",
+    base_url="https://api.anthropic.com",
+    request=None,
+):
+    if request is None:
+        request = {
+            "model": model.removeprefix(provider + "/"),
+            "messages": [{"role": "user", "content": query}],
+        }
+    return instance.inject_request(
+        request=request,
+        model=model,
+        provider=provider,
+        base_url=base_url,
+        session_id=session_id,
+        turn_id=turn_id,
+    )
+
+
+def recall(instance, query, *, session_id="sess-1", model=APPROVED_MODEL):
+    assert instance.prefetch(query, session_id=session_id) == ""
+    change = attempt(instance, query, session_id=session_id, model=model)
+    if not change:
+        return ""
+    return (
+        change["request"]["messages"][-1]["content"]
+        .split("\n\n", 1)[1]
+        .split("\n</memory-context>")[0]
+    )
 
 
 def row(wing, text, *, row_id=None, source="note.md", created="2026-01-01"):

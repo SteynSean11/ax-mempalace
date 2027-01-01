@@ -10,12 +10,14 @@ from pathlib import Path
 
 from _support import (
     APPROVED_MODEL,
+    attempt,
     SETTINGS,
     FakeTransport,
     GatewayError,
     Provider,
     envelope,
     make_provider,
+    recall,
     row,
 )
 
@@ -30,7 +32,7 @@ class RecallSuccessTests(unittest.TestCase):
             envelope([row(SHARED, "MARKER-SHARED shared fact", row_id="d2")]),
         )
         provider = make_provider(transport)
-        context = provider.prefetch("what did we decide about markers", session_id="sess-1")
+        context = recall(provider, "what did we decide about markers", session_id="sess-1")
         self.assertIn("MARKER-TYR", context)
         self.assertIn("MARKER-SHARED", context)
         self.assertIn(TYR, context)
@@ -46,30 +48,40 @@ class RecallSuccessTests(unittest.TestCase):
     def test_no_results_returns_empty_context(self):
         transport = FakeTransport(envelope([]), envelope([]))
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("nothing stored about this", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "nothing stored about this", session_id="sess-1"), "")
         self.assertIsNone(provider.recall_status())
         self.assertEqual(provider.stats().get("empty"), 1)
 
     def test_trivial_prompt_skips_gateway(self):
         transport = FakeTransport()
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("thanks!", session_id="sess-1"), "")
-        self.assertEqual(provider.prefetch("", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "thanks!", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "", session_id="sess-1"), "")
         self.assertEqual(transport.calls, [])
 
     def test_unapproved_model_gets_no_recall(self):
         transport = FakeTransport()
         provider = make_provider(transport, model="deepseek-chat")
-        self.assertEqual(provider.prefetch("what is my favourite colour", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "what is my favourite colour", session_id="sess-1"), "")
         self.assertEqual(transport.calls, [])
         self.assertEqual(provider.stats().get("skipped_model"), 1)
 
     def test_unobserved_model_gets_no_recall(self):
         transport = FakeTransport()
         provider = make_provider(transport, model="")
-        self.assertEqual(provider.prefetch("what is my favourite colour", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "what is my favourite colour", session_id="sess-1"), "")
         self.assertEqual(transport.calls, [])
         self.assertEqual(provider.stats().get("skipped_model"), 1)
+
+    def test_prefetch_never_publishes_to_replayable_history(self):
+        for model in ("gpt-4o", "proxy/gpt-4o", "other/claude-3", "deepseek-chat"):
+            with self.subTest(model=model):
+                transport = FakeTransport(envelope([row(TYR, "private marker")]), envelope([]))
+                provider = make_provider(
+                    transport, {**SETTINGS, "allowed_models": ["*"]}, model=model
+                )
+                self.assertEqual(provider.prefetch("what is the plan", session_id="sess-1"), "")
+                self.assertEqual(transport.calls, [])
 
     def test_allowed_model_override_pattern(self):
         settings = copy.deepcopy(SETTINGS)
@@ -78,25 +90,128 @@ class RecallSuccessTests(unittest.TestCase):
             envelope([row(TYR, "ok")]),
             envelope([]),
         )
-        provider = make_provider(transport, settings=settings, model="anthropic/claude-opus-5-6[1m]")
-        self.assertIn("ok", provider.prefetch("question about the plan", session_id="sess-1"))
+        provider = make_provider(
+            transport, settings=settings, model="anthropic/claude-opus-5-6[1m]"
+        )
+        self.assertIn(
+            "ok", recall(provider, "question about the plan", model="anthropic/claude-opus-5-6[1m]")
+        )
         self.assertEqual(len(transport.calls), 2)
+
+
+class DestinationTests(unittest.TestCase):
+    query = "Which decision did we record?"
+
+    def test_untrusted_route_cannot_grant_or_hit_cache(self):
+        transport = FakeTransport(envelope([row(TYR, "private marker")]), envelope([]))
+        instance = make_provider(transport, {**SETTINGS, "allowed_models": ["*"]})
+        self.assertEqual(instance.prefetch(self.query, session_id="sess-1"), "")
+        original = {"model": APPROVED_MODEL, "messages": [{"role": "user", "content": self.query}]}
+        denied = (
+            {"provider": "proxy"},
+            {"provider": ""},
+            {"provider": None},
+            {"base_url": ""},
+            {"base_url": "https://api.openai.com/v1"},
+            {"base_url": "http://api.anthropic.com"},
+            {"base_url": "https://api.anthropic.com.invalid"},
+            {"base_url": "https://api.anthropic.com@proxy.invalid"},
+            {"base_url": "https://api.anthropic.com/v1?proxy=1"},
+            {"model": "proxy/claude-3"},
+            {"session_id": "other"},
+            {"turn_id": ""},
+        )
+        for warmed in (False, True):
+            if warmed:
+                result = attempt(instance, self.query, request=original)
+                self.assertIn("private marker", str(result))
+                self.assertNotIn("private marker", str(original))
+            for kwargs in denied:
+                with self.subTest(warmed=warmed, kwargs=kwargs):
+                    self.assertIsNone(attempt(instance, self.query, request=original, **kwargs))
+            self.assertEqual(len(transport.calls), 2 if warmed else 0)
+            self.assertIsNone(instance.recall_status())
+
+    def test_openai_direct_and_wildcard_restrictions(self):
+        for model, allowed, expected in (
+            ("openai/gpt-4o", ["gpt-*"], True),
+            ("gpt-4o", [], True),
+            ("gpt-4o", ["claude-*"], False),
+            ("proxy/gpt-4o", ["*"], False),
+            ("openai/proxy/gpt-4o", ["*"], False),
+            ("claude-3", ["*"], False),
+            ("o1fake", ["*"], False),
+            ("deepseek-chat", ["deepseek-chat"], False),
+            ("", ["*"], False),
+        ):
+            with self.subTest(model=model, allowed=allowed):
+                transport = FakeTransport(envelope([row(TYR, "private marker")]), envelope([]))
+                instance = make_provider(
+                    transport, {**SETTINGS, "allowed_models": allowed}, model=model
+                )
+                instance.prefetch(self.query, session_id="sess-1")
+                result = attempt(
+                    instance,
+                    self.query,
+                    model=model,
+                    provider="openai",
+                    base_url="https://api.openai.com/v1/",
+                )
+                self.assertEqual("private marker" in str(result), expected)
+                self.assertEqual(len(transport.calls), 2 if expected else 0)
+
+    def test_attempt_must_match_live_turn_and_request(self):
+        transport = FakeTransport()
+        instance = make_provider(transport)
+        instance.prefetch(self.query, session_id="sess-1")
+        for payload in (
+            {},
+            {"messages": []},
+            {
+                "messages": [{"role": "user", "content": self.query}],
+                "model": APPROVED_MODEL,
+                "base_url": "https://other.invalid",
+            },
+            {"messages": [{"role": "user", "content": self.query}], "model": "other"},
+            {"messages": [{"role": "tool", "content": self.query}], "model": APPROVED_MODEL},
+        ):
+            self.assertIsNone(attempt(instance, self.query, request=payload))
+        self.assertIsNone(attempt(instance, "unrelated question"))
+        self.assertIsNone(attempt(instance, self.query, turn_id="other"))
+        instance.on_turn_start(2, self.query, model=APPROVED_MODEL)
+        self.assertIsNone(attempt(instance, self.query, turn_id="other"))
+        instance.prefetch(self.query, session_id="sess-1")
+        instance.on_session_switch("sess-2")
+        self.assertIsNone(attempt(instance, self.query, session_id="sess-2"))
+        self.assertEqual(transport.calls, [])
+
+    def test_inflight_result_is_discarded_after_turn_switch(self):
+        class Switch:
+            def call(self, name, arguments, timeout_s):
+                instance.on_turn_start(2, "next question", model="other")
+                return envelope([row(TYR, "private marker")])
+
+        instance = make_provider(Switch())
+        self.assertEqual(recall(instance, self.query), "")
+        self.assertIsNone(instance.recall_status())
 
 
 class ScopePolicyTests(unittest.TestCase):
     def test_wrong_wing_rows_are_discarded(self):
         denied_marker = "DENIED-MERCATOR-SENTINEL"
         transport = FakeTransport(
-            envelope([
-                row(TYR, "allowed row", row_id="ok1"),
-                row("wing_hermes-mercator", denied_marker, row_id="bad1"),
-                row(SHARED, "wrong wing answer during tyr query", row_id="bad2"),
-                {"text": "row with no wing", "source_file": "x.md"},
-            ]),
+            envelope(
+                [
+                    row(TYR, "allowed row", row_id="ok1"),
+                    row("wing_hermes-mercator", denied_marker, row_id="bad1"),
+                    row(SHARED, "wrong wing answer during tyr query", row_id="bad2"),
+                    {"text": "row with no wing", "source_file": "x.md"},
+                ]
+            ),
             envelope([row(SHARED, "shared row", row_id="ok2")]),
         )
         provider = make_provider(transport)
-        context = provider.prefetch("scoped question", session_id="sess-1")
+        context = recall(provider, "scoped question", session_id="sess-1")
         self.assertIn("allowed row", context)
         self.assertIn("shared row", context)
         self.assertNotIn(denied_marker, context)
@@ -110,13 +225,13 @@ class ScopePolicyTests(unittest.TestCase):
             envelope([row("hermes-memory-vida", "vida marker")]),
         )
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("anything", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "anything", session_id="sess-1"), "")
         self.assertIsNone(provider.recall_status())
 
     def test_every_request_is_explicitly_scoped(self):
         transport = FakeTransport(envelope([]), envelope([]))
         provider = make_provider(transport)
-        provider.prefetch("scope check question", session_id="sess-1")
+        recall(provider, "scope check question", session_id="sess-1")
         wings = [arguments["params"]["wing"] for _, arguments, _ in transport.calls]
         self.assertEqual(wings, [TYR, SHARED])
         self.assertEqual(len(set(wings)), len(wings))
@@ -133,7 +248,7 @@ class BudgetTests(unittest.TestCase):
         rows_shared = [row(SHARED, long_text, row_id=f"s{i}") for i in range(3)]
         transport = FakeTransport(envelope(rows_tyr), envelope(rows_shared))
         provider = make_provider(transport)
-        context = provider.prefetch("large result set question", session_id="sess-1")
+        context = recall(provider, "large result set question", session_id="sess-1")
         self.assertLessEqual(len(context), 1500)
         self.assertLessEqual(provider.recall_status().count, 3)
         self.assertEqual(context.count("\n- ["), provider.recall_status().count)
@@ -147,7 +262,7 @@ class BudgetTests(unittest.TestCase):
             envelope([row(SHARED, "c" * 500, row_id="c")]),
         )
         provider = make_provider(transport, settings=settings)
-        context = provider.prefetch("budget question", session_id="sess-1")
+        context = recall(provider, "budget question", session_id="sess-1")
         self.assertLessEqual(len(context), 200)
         self.assertLessEqual(provider.recall_status().count, 2)
         for _, arguments, _ in transport.calls:
@@ -162,7 +277,7 @@ class BudgetTests(unittest.TestCase):
                 envelope([row(SHARED, "", row_id="d2")]),
             )
             provider = make_provider(transport)
-            outputs.append(provider.prefetch("deterministic budget question", session_id="sess-1"))
+            outputs.append(recall(provider, "deterministic budget question", session_id="sess-1"))
         self.assertEqual(outputs[0], outputs[1])
         self.assertLessEqual(len(outputs[0]), 1500)
 
@@ -174,9 +289,9 @@ class CacheIsolationTests(unittest.TestCase):
             envelope([]),
         )
         provider = make_provider(transport)
-        first = provider.prefetch("repeat this question", session_id="sess-1")
+        first = recall(provider, "repeat this question", session_id="sess-1")
         calls_after_first = len(transport.calls)
-        second = provider.prefetch("repeat this question", session_id="sess-1")
+        second = recall(provider, "repeat this question", session_id="sess-1")
         self.assertEqual(first, second)
         self.assertEqual(len(transport.calls), calls_after_first)
         self.assertEqual(provider.stats().get("cache_hits"), 1)
@@ -189,8 +304,10 @@ class CacheIsolationTests(unittest.TestCase):
             envelope([]),
         )
         provider = make_provider(transport)
-        first = provider.prefetch("same question text", session_id="sess-1")
-        second = provider.prefetch("same question text", session_id="sess-2")
+        first = recall(provider, "same question text", session_id="sess-1")
+        provider.on_session_switch("sess-2")
+        provider.on_turn_start(2, "turn", model=APPROVED_MODEL)
+        second = recall(provider, "same question text", session_id="sess-2")
         self.assertIn("session one answer", first)
         self.assertIn("session two answer", second)
         self.assertEqual(len(transport.calls), 4)
@@ -203,9 +320,10 @@ class CacheIsolationTests(unittest.TestCase):
             envelope([]),
         )
         provider = make_provider(transport)
-        provider.prefetch("switch question", session_id="sess-1")
+        recall(provider, "switch question", session_id="sess-1")
         provider.on_session_switch("sess-1", reset=True)
-        context = provider.prefetch("switch question", session_id="sess-1")
+        provider.on_turn_start(2, "turn", model=APPROVED_MODEL)
+        context = recall(provider, "switch question", session_id="sess-1")
         self.assertIn("second answer", context)
         self.assertEqual(len(transport.calls), 4)
 
@@ -224,8 +342,8 @@ class CacheIsolationTests(unittest.TestCase):
         provider_b = Provider(settings=settings_b, transport=transport_b)
         provider_b.initialize("sess-1", hermes_home="/nonexistent")
         provider_b.on_turn_start(1, "turn", model=APPROVED_MODEL)
-        first = provider_a.prefetch("isolation question", session_id="sess-1")
-        second = provider_b.prefetch("isolation question", session_id="sess-1")
+        first = recall(provider_a, "isolation question", session_id="sess-1")
+        second = recall(provider_b, "isolation question", session_id="sess-1")
         self.assertIn("profile A answer", first)
         self.assertIn("profile B answer", second)
         self.assertNotIn("profile B answer", first)
@@ -237,7 +355,7 @@ class FailOpenTests(unittest.TestCase):
     def test_auth_failure_returns_empty_and_is_counted(self):
         transport = FakeTransport(GatewayError("auth", "HTTP 401"))
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("auth failure question", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "auth failure question", session_id="sess-1"), "")
         self.assertEqual(len(transport.calls), 1)  # no retry loop
         self.assertEqual(provider.stats().get("error_auth"), 1)
         self.assertIsNone(provider.recall_status())
@@ -245,13 +363,13 @@ class FailOpenTests(unittest.TestCase):
     def test_timeout_returns_empty_and_is_counted(self):
         transport = FakeTransport(GatewayError("timeout"))
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("timeout question", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "timeout question", session_id="sess-1"), "")
         self.assertEqual(provider.stats().get("error_timeout"), 1)
 
     def test_malformed_envelope_returns_empty(self):
         transport = FakeTransport({"success": True, "server": "wrong", "result": {}})
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("malformed question", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "malformed question", session_id="sess-1"), "")
         self.assertEqual(provider.stats().get("error_server_mismatch"), 1)
 
     def test_unexpected_exception_does_not_escape(self):
@@ -260,7 +378,7 @@ class FailOpenTests(unittest.TestCase):
                 raise RuntimeError("SENTINEL-SECRET boom")
 
         provider = make_provider(Boom())
-        self.assertEqual(provider.prefetch("boom question", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "boom question", session_id="sess-1"), "")
         self.assertEqual(provider.stats().get("errors"), 1)
 
     def test_failure_log_contains_no_query_or_content(self):
@@ -268,7 +386,7 @@ class FailOpenTests(unittest.TestCase):
         provider = make_provider(transport)
         sentinel = "SENSITIVE-QUERY-SENTINEL"
         with self.assertLogs("apexsigma_mempalace", level="WARNING") as captured:
-            provider.prefetch(f"question with {sentinel}", session_id="sess-1")
+            recall(provider, f"question with {sentinel}", session_id="sess-1")
         joined = "\n".join(captured.output)
         self.assertIn("timeout", joined)
         self.assertNotIn(sentinel, joined)
@@ -284,7 +402,7 @@ class FailOpenTests(unittest.TestCase):
                 transport = FakeTransport()
                 provider = Provider(settings=bad, transport=transport)
                 self.assertFalse(provider.is_available())
-                self.assertEqual(provider.prefetch("should not recall", session_id="s"), "")
+                self.assertEqual(recall(provider, "should not recall", session_id="s"), "")
                 self.assertEqual(transport.calls, [])
 
     def test_handle_tool_call_refuses_without_transport(self):
@@ -331,7 +449,7 @@ mcp_servers:
             provider.initialize("sess-1", hermes_home=home, agent_context="primary")
             self.assertTrue(provider.is_available(), provider.unavailable_reason())
             provider.on_turn_start(1, "turn", model=APPROVED_MODEL)
-            context = provider.prefetch("config question", session_id="sess-1")
+            context = recall(provider, "config question", session_id="sess-1")
             self.assertIn("config-driven recall", context)
             self.assertEqual([a["params"]["wing"] for _, a, _ in transport.calls], [TYR, SHARED])
             self.assertNotIn("SENTINEL-GATEWAY-SECRET", context)
@@ -340,10 +458,14 @@ mcp_servers:
     def test_gateway_header_placeholder_is_resolved_from_profile_env(self):
         with tempfile.TemporaryDirectory() as home:
             Path(home, "config.yaml").write_text(
-                self.CONFIG.replace("Bearer SENTINEL-GATEWAY-SECRET", "Bearer ${TEST_GATEWAY_TOKEN}"),
+                self.CONFIG.replace(
+                    "Bearer SENTINEL-GATEWAY-SECRET", "Bearer ${TEST_GATEWAY_TOKEN}"
+                ),
                 encoding="utf-8",
             )
-            Path(home, ".env").write_text("TEST_GATEWAY_TOKEN=test-resolved-token\n", encoding="utf-8")
+            Path(home, ".env").write_text(
+                "TEST_GATEWAY_TOKEN=test-resolved-token\n", encoding="utf-8"
+            )
             provider = Provider(settings=copy.deepcopy(SETTINGS))
             provider.initialize("sess-1", hermes_home=home, agent_context="primary")
             self.assertTrue(provider.is_available(), provider.unavailable_reason())
@@ -358,7 +480,7 @@ mcp_servers:
             provider.initialize("sess-1", hermes_home=home)
             self.assertFalse(provider.is_available())
             self.assertTrue(provider.unavailable_reason())
-            self.assertEqual(provider.prefetch("missing config question", session_id="sess-1"), "")
+            self.assertEqual(recall(provider, "missing config question", session_id="sess-1"), "")
 
 
 if __name__ == "__main__":

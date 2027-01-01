@@ -62,7 +62,11 @@ def validate_envelope(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> l
     if not isinstance(content, list) or not content:
         raise GatewayError("malformed", "missing result.content")
     first = content[0]
-    if not isinstance(first, dict) or first.get("type") != "text" or not isinstance(first.get("text"), str):
+    if (
+        not isinstance(first, dict)
+        or first.get("type") != "text"
+        or not isinstance(first.get("text"), str)
+    ):
         raise GatewayError("malformed", "result.content[0] is not text")
     try:
         payload = json.loads(first["text"])
@@ -151,7 +155,9 @@ class McpHttpTransport:
             if not self._initialized:
                 self._initialize(timeout_s)
                 self._initialized = True
-            result, _ = self._send("tools/call", {"name": tool_name, "arguments": arguments}, timeout_s)
+            result, _ = self._send(
+                "tools/call", {"name": tool_name, "arguments": arguments}, timeout_s
+            )
         return self._unwrap_tool_result(result)
 
     # -- MCP plumbing --------------------------------------------------------
@@ -173,7 +179,9 @@ class McpHttpTransport:
             self._session_id = session_id
         self._send("notifications/initialized", {}, timeout_s, notification=True)
 
-    def _send(self, method: str, params: dict[str, Any], timeout_s: float, *, notification: bool = False):
+    def _send(
+        self, method: str, params: dict[str, Any], timeout_s: float, *, notification: bool = False
+    ):
         payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
         expect_id: Optional[int] = None
         if not notification:
@@ -226,7 +234,11 @@ class McpHttpTransport:
         if not isinstance(content, list) or not content:
             raise GatewayError("malformed", "tools/call result has no content")
         first = content[0]
-        if not isinstance(first, dict) or first.get("type") != "text" or not isinstance(first.get("text"), str):
+        if (
+            not isinstance(first, dict)
+            or first.get("type") != "text"
+            or not isinstance(first.get("text"), str)
+        ):
             raise GatewayError("malformed", "tools/call content is not text")
         try:
             return json.loads(first["text"])
@@ -240,7 +252,9 @@ def _parse_rpc_body(body: bytes, headers: Any, expect_id: Optional[int]) -> dict
     if "text/event-stream" in content_type or text.lstrip().startswith(("event:", "data:")):
         messages: list[dict[str, Any]] = []
         for block in text.replace("\r\n", "\n").split("\n\n"):
-            data = "\n".join(line[5:].strip() for line in block.splitlines() if line.startswith("data:"))
+            data = "\n".join(
+                line[5:].strip() for line in block.splitlines() if line.startswith("data:")
+            )
             if not data:
                 continue
             try:

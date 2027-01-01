@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 import unittest
-from pathlib import Path
 
 from _support import (
     PLUGIN_DIR,
@@ -13,6 +12,7 @@ from _support import (
     Provider,
     envelope,
     make_provider,
+    recall,
     package,
     row,
 )
@@ -25,7 +25,7 @@ FORBIDDEN_TOKENS = (
     "mempalace_diary_read",
     "mempalace_forget",
     "mempalace_delete",
-    "8771",          # Hub endpoint
+    "8771",  # Hub endpoint
     "chromadb",
     "psycopg",
     "pgvector",
@@ -69,8 +69,8 @@ class WriteFreeProofTests(unittest.TestCase):
         provider.queue_prefetch("prewarm question", session_id="sess-1")
         provider.sync_turn("user text", "assistant text", session_id="sess-1")
         provider.on_memory_write("add", "memory", "native note")
+        recall(provider, "full lifecycle question", session_id="sess-1")
         provider.on_session_end([{"role": "user", "content": "end"}])
-        provider.prefetch("full lifecycle question", session_id="sess-1")
         provider.shutdown()
         self.assertEqual(len(transport.calls), 2)
         for tool_name, arguments, _ in transport.calls:
@@ -87,7 +87,9 @@ class WriteFreeProofTests(unittest.TestCase):
 
     def test_source_has_no_write_mode_or_mutation_tool_branch(self):
         provider_text = (PLUGIN_DIR / "provider.py").read_text(encoding="utf-8")
-        self.assertIsNone(re.search(r"mempalace_[a-z_]*write|add_drawer|checkpoint\(", provider_text))
+        self.assertIsNone(
+            re.search(r"mempalace_[a-z_]*write|add_drawer|checkpoint\(", provider_text)
+        )
         gateway_text = (PLUGIN_DIR / "gateway.py").read_text(encoding="utf-8")
         self.assertIn('SERVE_TOOL = "serve"', gateway_text)
         self.assertIn('SEARCH_TOOL = "mempalace_search"', gateway_text)
@@ -99,6 +101,9 @@ class WriteFreeProofTests(unittest.TestCase):
             def register_memory_provider(self, provider):
                 captured.append(provider)
 
+            def register_middleware(self, kind, callback):
+                assert kind == "llm_request" and callback == captured[-1].inject_request
+
         package.register(Ctx())
         package.register(Ctx())
         self.assertEqual(len(captured), 2)
@@ -109,12 +114,16 @@ class WriteFreeProofTests(unittest.TestCase):
             self.assertEqual(provider.get_tool_schemas(), [])
 
     def test_shared_state_is_not_module_level(self):
-        first = make_provider(FakeTransport(envelope([row("hermes-memory-tyr", "one", row_id="d1")]), envelope([])))
-        second = make_provider(FakeTransport(envelope([row("hermes-memory-tyr", "two", row_id="d1")]), envelope([])))
-        self.assertIn("one", first.prefetch("shared state question", session_id="sess-1"))
-        self.assertIn("two", second.prefetch("shared state question", session_id="sess-1"))
+        first = make_provider(
+            FakeTransport(envelope([row("hermes-memory-tyr", "one", row_id="d1")]), envelope([]))
+        )
+        second = make_provider(
+            FakeTransport(envelope([row("hermes-memory-tyr", "two", row_id="d1")]), envelope([]))
+        )
+        self.assertIn("one", recall(first, "shared state question", session_id="sess-1"))
+        self.assertIn("two", recall(second, "shared state question", session_id="sess-1"))
         first.shutdown()
-        self.assertIn("two", second.prefetch("shared state question", session_id="sess-1"))
+        self.assertIn("two", recall(second, "shared state question", session_id="sess-1"))
 
 
 if __name__ == "__main__":

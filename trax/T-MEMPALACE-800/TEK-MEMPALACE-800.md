@@ -12,7 +12,7 @@ This track is adjacent to `T-MEMPALACE-700` (persistent backend and hook transpo
 
 `T-MEM-800` in `ax-trax` is a separate central-memory Gateway/Omega contract. This design is MemPalace-provider-side and must be reconciled with that contract before implementation; do not assume this route replaces it.
 
-This design describes a Hermes memory-provider plugin that gives approved profiles scoped automatic recall and, later, verified selective persistence through the existing MemPalace Hub. It deliberately does not change the Hub, the Gateway, the storage backend or Hermes core.
+This design describes a Hermes memory-provider plugin that gives approved profiles scoped automatic recall and, later, verified selective persistence through the existing MemPalace Hub. It does not change the Hub, storage backend or Hermes core. The sole Gateway exception is the isolated TN-004 access-policy candidate in AD-05; this does not authorise a live change.
 
 Fixed constraints:
 
@@ -88,7 +88,8 @@ Relevant reference hooks:
 | Hook | Use in this design |
 |---|---|
 | `initialize(..., hermes_home, agent_context, ...)` | Bind the profile and capture runtime context; do not use process-global mutable state |
-| `prefetch(query, session_id)` | Return scoped context before inference, within budget |
+| `prefetch(query, session_id)` | Retain only a bounded query and fingerprint for the current primary turn; return no replayable context |
+| `llm_request` | Verify the resolved destination on every attempt, then add budgeted recall to a copy of the matching text request only (MP-RECALL-007) |
 | `queue_prefetch(query, session_id)` | Optional background pre-warm; preserve profile context; bounded timeout |
 | `sync_turn(...)` | Disabled in pilot; later only approved capture mode |
 | `on_session_end(...)` | Optional concise summary/diary event; not approved in pilot |
@@ -162,13 +163,11 @@ Because the current `mempalace_search` API accepts a single `wing`, the provider
 
 ### AD-05 — Caller identity is enforced at the Gateway
 
-The shared `hermes-local-pilot` token is not a profile identity. The provider's configured `profile` string is untrusted metadata. For a production rollout, the Gateway must enforce a caller-to-scope mapping based on an authenticated client identity or a trusted route. Options to be decided by the owner:
+OD-03 selects a separate authenticated Gateway identity per profile. The shared `hermes-local-pilot` credential and caller-supplied `profile` are not evidence of identity. Owner instruction for TN-004: “Authorise the isolated build and tests now, pending formal admission”. This is review material only, not ratification, deployment or permission to lift an emergency stop.
 
-- separate Gateway client identity/token per profile, with a tool/wing allowlist for each;
-- a trusted Gateway route that binds the caller before `serve` dispatches nested tools;
-- another owner-approved enforcement mechanism that is not merely a config field.
+The `ax-gateway` candidate reserves `hermes_memory_tyr`, `hermes_memory_default` and `hermes_memory_erotes_wolf` for the AD-04 private wings plus `hermes-memory-shared` (reads only). Each must have a distinct expiring key from the existing rotation mechanism and literal grants for `native_tool:serve` and `apexsigma-mempalace-hub.mempalace_search`. No wildcard, label or extra parameter can widen these grants. Only the §5.2 SPEC request shape is accepted. Reject a wrong backend before dispatch and reject mismatched rows before releasing results.
 
-Until that enforcement exists, the provider can be evaluated only as a read-only pilot with explicit allowlists and must not be described as hard-isolated. The token must continue to come from the rotating `secrets.command` file; never copy or print it.
+This constrains dedicated credentials, not every process on a shared host. Before any activation, verify the per-profile `secrets.command` binding, removal of wider fallback access, absence of first-class mounts and cross-profile negative controls. Roll back by disabling the provider first and restoring the prior policy and bindings; never leave a provider on the shared credential. See `ax-gateway/docs/local-pilot-authorization.md` and TN-004 for the acceptance boundary.
 
 ### AD-06 — Storage is behind MemPalace
 

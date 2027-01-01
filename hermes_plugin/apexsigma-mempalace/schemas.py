@@ -19,7 +19,10 @@ APPROVED_WINGS = (
 )
 
 # Owner-approved inference destinations (OD-08). A model outside this list gets no recall.
-APPROVED_MODEL_PREFIXES = ("claude-", "gpt-", "o1", "o3", "o4", "chatgpt-")
+DIRECT_ROUTES = {
+    "anthropic": (("https://api.anthropic.com", "https://api.anthropic.com/v1"), ("claude",)),
+    "openai": (("https://api.openai.com/v1",), ("gpt", "o1", "o3", "o4", "chatgpt")),
+}
 
 MAX_RESULTS_CAP = 3
 MAX_CHARS_CAP = 1500
@@ -69,7 +72,9 @@ def _wing_name(value: Any, field: str) -> str:
 def parse_settings(raw: Any) -> Settings:
     """Validate settings strictly; every scope failure raises SettingsError (fail closed)."""
     if not isinstance(raw, dict):
-        raise SettingsError("settings must be a mapping under plugins.entries.apexsigma-mempalace.settings")
+        raise SettingsError(
+            "settings must be a mapping under plugins.entries.apexsigma-mempalace.settings"
+        )
 
     profile = raw.get("profile", "")
     if not isinstance(profile, str) or any(ch.isspace() for ch in profile.strip()):
@@ -102,14 +107,22 @@ def parse_settings(raw: Any) -> Settings:
         prefetch = {}
     if not isinstance(prefetch, dict):
         raise SettingsError("prefetch must be a mapping")
-    max_results = _bounded_int(prefetch.get("max_results"), "prefetch.max_results", 1, MAX_RESULTS_CAP, MAX_RESULTS_CAP)
-    max_chars = _bounded_int(prefetch.get("max_chars"), "prefetch.max_chars", 1, MAX_CHARS_CAP, MAX_CHARS_CAP)
-    timeout_ms = _bounded_int(prefetch.get("timeout_ms"), "prefetch.timeout_ms", 1, MAX_TIMEOUT_MS, DEFAULT_TIMEOUT_MS)
+    max_results = _bounded_int(
+        prefetch.get("max_results"), "prefetch.max_results", 1, MAX_RESULTS_CAP, MAX_RESULTS_CAP
+    )
+    max_chars = _bounded_int(
+        prefetch.get("max_chars"), "prefetch.max_chars", 1, MAX_CHARS_CAP, MAX_CHARS_CAP
+    )
+    timeout_ms = _bounded_int(
+        prefetch.get("timeout_ms"), "prefetch.timeout_ms", 1, MAX_TIMEOUT_MS, DEFAULT_TIMEOUT_MS
+    )
 
     models_raw = raw.get("allowed_models", [])
     if models_raw is None:
         models_raw = []
-    if not isinstance(models_raw, list) or any(not isinstance(m, str) or not m.strip() for m in models_raw):
+    if not isinstance(models_raw, list) or any(
+        not isinstance(m, str) or not m.strip() for m in models_raw
+    ):
         raise SettingsError("allowed_models must be a list of non-empty model patterns")
     allowed_models = tuple(m.strip() for m in models_raw)
 
@@ -125,15 +138,29 @@ def parse_settings(raw: Any) -> Settings:
     )
 
 
-def model_allowed(model: str, allowed_models: tuple[str, ...]) -> bool:
-    """True when recalled memory may be sent to this model (OD-08: OpenAI/Anthropic only)."""
-    if not model:
-        return False  # no observed destination means no approval: fail closed
-    names = (model, model.rsplit("/", 1)[-1])
-    if allowed_models:
-        return any(
-            name == pattern or (("*" in pattern or "?" in pattern) and fnmatchcase(name, pattern))
-            for name in names
-            for pattern in allowed_models
-        )
-    return any(name.startswith(prefix) for name in names for prefix in APPROVED_MODEL_PREFIXES)
+def model_allowed(
+    model: str, allowed_models: tuple[str, ...], *, provider: str = "", base_url: str = ""
+) -> bool:
+    """Only Hermes' resolved request route can grant recall; patterns can only narrow it."""
+    if not all(
+        isinstance(s, str) and s and not any(c.isspace() for c in s)
+        for s in (model, provider, base_url)
+    ):
+        return False
+    route = DIRECT_ROUTES.get(provider)
+    if not route or base_url.removesuffix("/") not in route[0]:
+        return False
+    bare = model.removeprefix(provider + "/")
+    family = bare.partition("-")[0]
+    if (
+        "/" in bare
+        or family not in route[1]
+        or (bare == family and family not in ("o1", "o3", "o4"))
+        or bare.endswith("-")
+    ):
+        return False
+    return not allowed_models or any(
+        name == pattern or (("*" in pattern or "?" in pattern) and fnmatchcase(name, pattern))
+        for name in (model, bare)
+        for pattern in allowed_models
+    )

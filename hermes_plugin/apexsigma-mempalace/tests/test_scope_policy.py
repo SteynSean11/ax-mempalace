@@ -11,6 +11,7 @@ from _support import (
     Provider,
     envelope,
     make_provider,
+    recall,
     row,
     schemas,
 )
@@ -90,9 +91,11 @@ class SettingsValidationTests(unittest.TestCase):
 class RequestScopeTests(unittest.TestCase):
     def test_provider_only_queries_allowlisted_wings(self):
         settings = _with(allowed_read_wings=["hermes-memory-tyr"])
-        transport = FakeTransport(envelope([row("hermes-memory-tyr", "own wing only", row_id="d1")]))
+        transport = FakeTransport(
+            envelope([row("hermes-memory-tyr", "own wing only", row_id="d1")])
+        )
         provider = make_provider(transport, settings=settings)
-        context = provider.prefetch("what is in scope", session_id="sess-1")
+        context = recall(provider, "what is in scope", session_id="sess-1")
         self.assertIn("own wing only", context)
         self.assertEqual(len(transport.calls), 1)
         self.assertEqual(transport.calls[0][1]["params"]["wing"], "hermes-memory-tyr")
@@ -104,7 +107,7 @@ class RequestScopeTests(unittest.TestCase):
             envelope([row("hermes-memory-erotes-wolf", marker, row_id="bad2")]),
         )
         provider = make_provider(transport)
-        self.assertEqual(provider.prefetch("leak attempt question", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "leak attempt question", session_id="sess-1"), "")
         self.assertEqual(provider.stats().get("discarded_wrong_wing"), 2)
 
     def test_unavailable_when_scope_denied(self):
@@ -114,7 +117,7 @@ class RequestScopeTests(unittest.TestCase):
         )
         self.assertFalse(provider.is_available())
         self.assertTrue(provider.unavailable_reason())
-        self.assertEqual(provider.prefetch("should not recall", session_id="sess-1"), "")
+        self.assertEqual(recall(provider, "should not recall", session_id="sess-1"), "")
         self.assertEqual(transport.calls, [])
 
 
