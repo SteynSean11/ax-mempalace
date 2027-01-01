@@ -39,7 +39,9 @@ With the installed Hermes Python on PATH and TMPDIR set to a writable scratch di
 - `hermes_plugin/tests/route_smoke.py` — both `host` and `in_process` passed. Real loader, memory manager and middleware dispatcher, disposable home, loopback fixture Gateway, synthetic model request metadata. For each mode two direct attempts received the fixture marker, four denied attempts did not, two search calls, no original request mutation. No live LLM or production Gateway traffic.
 - `hermes plugins validate hermes_plugin/apexsigma-mempalace` passed with a private-import advisory (now also the memory fencing helper). Ruff 0.4.10 lint and format checks passed for `hermes_plugin/`.
 
-These tests cover the plugin boundary, not later transport changes, other plugins or previous history. Prove deployed route and wing controls before activation. A native prefetch status notification is not evidence of a request-time hit.
+These tests cover the plugin boundary, not later transport changes, other plugins or previous history. Direct endpoint checks do not inspect network resolution or vendor-side routing. Prove deployed route and wing controls before activation. A native prefetch status notification is not evidence of a request-time hit; the provider does not claim direct UI announcement of a request-time hit.
+
+Attach the correction and evidence to the existing TN-003 branch and a draft PR. This preserves the original baseline finding as history and does not tick any ledger, approve a track or authorise deployment.
 
 ## Governance at the initial read-back
 
