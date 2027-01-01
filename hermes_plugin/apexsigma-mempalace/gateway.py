@@ -19,6 +19,9 @@ from .schemas import CANONICAL_HUB_SERVER_ID, GATEWAY_SERVER_ID
 MCP_PROTOCOL_VERSION = "2025-03-26"
 SERVE_TOOL = "serve"
 SEARCH_TOOL = "mempalace_search"
+ADD_TOOL = "mempalace_add_drawer"
+GET_TOOL = "mempalace_get_drawer"
+DELETE_TOOL = "mempalace_delete_drawer"
 
 FAILURE_CLASSES = (
     "auth",
@@ -41,8 +44,8 @@ class GatewayError(Exception):
         super().__init__(f"{failure_class}: {detail}" if detail else failure_class)
 
 
-def validate_envelope(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> list[dict[str, Any]]:
-    """Validate the Gateway serve envelope and return the inner result rows."""
+def _inner_object(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> dict[str, Any]:
+    """Validate the Gateway serve envelope and return the decoded Hub payload."""
     if not isinstance(outer, dict):
         raise GatewayError("malformed", "envelope is not an object")
     if "success" not in outer:
@@ -74,6 +77,12 @@ def validate_envelope(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> l
         raise GatewayError("malformed", "result.content[0].text is not JSON") from None
     if not isinstance(payload, dict):
         raise GatewayError("malformed", "inner payload is not an object")
+    return payload
+
+
+def validate_envelope(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> list[dict[str, Any]]:
+    """Validate the Gateway serve envelope and return the inner result rows."""
+    payload = _inner_object(outer, server=server)
     if payload.get("error"):
         raise GatewayError("mcp_error", "hub returned an error payload")
     rows = payload.get("results")
@@ -83,18 +92,39 @@ def validate_envelope(outer: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> l
 
 
 class GatewayClient:
-    """Calls MemPalace only through Gateway ``serve`` -> ``mempalace_search``."""
+    """Calls MemPalace only through Gateway ``serve`` dispatcher tools."""
 
     def __init__(self, transport: Any, *, server: str = CANONICAL_HUB_SERVER_ID) -> None:
         self._transport = transport
         self._server = server
 
-    def search(self, *, query: str, wing: str, limit: int, timeout_ms: int) -> list[dict[str, Any]]:
+    def _serve(self, tool_name: str, params: dict[str, Any], timeout_ms: int) -> dict[str, Any]:
+        arguments = {"tool_name": tool_name, "params": params}
+        timeout_s = max(0.001, timeout_ms / 1000.0)
+        try:
+            outer = self._transport.call(SERVE_TOOL, arguments, timeout_s)
+        except GatewayError:
+            raise
+        except (TimeoutError, socket.timeout):
+            raise GatewayError("timeout") from None
+        except Exception:
+            raise GatewayError("transport") from None
+        return _inner_object(outer, server=self._server)
+
+    def search(
+        self,
+        *,
+        query: str,
+        wing: str,
+        limit: int,
+        timeout_ms: int,
+        source_file: str = "",
+    ) -> list[dict[str, Any]]:
         """Return validated rows for one explicitly scoped wing."""
-        arguments = {
-            "tool_name": SEARCH_TOOL,
-            "params": {"query": query, "wing": wing, "limit": limit},
-        }
+        params: dict[str, Any] = {"query": query, "wing": wing, "limit": limit}
+        if source_file:
+            params["source_file"] = source_file
+        arguments = {"tool_name": SEARCH_TOOL, "params": params}
         timeout_s = max(0.001, timeout_ms / 1000.0)
         try:
             outer = self._transport.call(SERVE_TOOL, arguments, timeout_s)
@@ -105,6 +135,30 @@ class GatewayClient:
         except Exception:
             raise GatewayError("transport") from None
         return validate_envelope(outer, server=self._server)
+
+    def add_drawer(
+        self,
+        *,
+        wing: str,
+        room: str,
+        content: str,
+        source_file: str,
+        timeout_ms: int,
+    ) -> dict[str, Any]:
+        params = {
+            "wing": wing,
+            "room": room,
+            "content": content,
+            "source_file": source_file,
+            "added_by": "apexsigma-mempalace",
+        }
+        return self._serve(ADD_TOOL, params, timeout_ms)
+
+    def get_drawer(self, *, drawer_id: str, timeout_ms: int) -> dict[str, Any]:
+        return self._serve(GET_TOOL, {"drawer_id": drawer_id}, timeout_ms)
+
+    def delete_drawer(self, *, drawer_id: str, timeout_ms: int) -> dict[str, Any]:
+        return self._serve(DELETE_TOOL, {"drawer_id": drawer_id}, timeout_ms)
 
 
 def _header(headers: Any, name: str) -> Optional[str]:
@@ -277,8 +331,11 @@ def _parse_rpc_body(body: bytes, headers: Any, expect_id: Optional[int]) -> dict
 
 
 __all__ = [
+    "ADD_TOOL",
     "CANONICAL_HUB_SERVER_ID",
+    "DELETE_TOOL",
     "GATEWAY_SERVER_ID",
+    "GET_TOOL",
     "FAILURE_CLASSES",
     "GatewayClient",
     "GatewayError",

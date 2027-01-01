@@ -29,6 +29,9 @@ MAX_CHARS_CAP = 1500
 MAX_TIMEOUT_MS = 8000
 DEFAULT_TIMEOUT_MS = 2000
 DEFAULT_CACHE_TTL_S = 300.0
+WRITE_MODES = ("off", "approved_events")
+DEFAULT_WRITE_QUEUE_MAX = 32
+MAX_WRITE_QUEUE = 1024
 
 
 class SettingsError(ValueError):
@@ -45,6 +48,7 @@ class Settings:
     max_chars: int
     timeout_ms: int
     allowed_models: tuple[str, ...]
+    write_queue_max: int = DEFAULT_WRITE_QUEUE_MAX
 
 
 def _is_int(value: Any) -> bool:
@@ -89,9 +93,13 @@ def parse_settings(raw: Any) -> Settings:
     write_mode = raw.get("write_mode", "off")
     if write_mode is False:  # bare YAML `off` parses as boolean False
         write_mode = "off"
-    if write_mode != "off":
-        raise SettingsError("write_mode must be 'off' for the read-only pilot")
-
+    if write_mode not in WRITE_MODES:
+        raise SettingsError("write_mode must be 'off' or 'approved_events'")
+    if write_mode == "approved_events":
+        if not wing:
+            raise SettingsError("wing must be configured when write_mode is approved_events")
+        if wing == "hermes-memory-shared":
+            raise SettingsError("hermes-memory-shared is read-only; choose the profile's own wing")
     allowed = raw.get("allowed_read_wings")
     if not isinstance(allowed, list) or not allowed:
         raise SettingsError("allowed_read_wings must be a non-empty list of approved wings")
@@ -101,6 +109,8 @@ def parse_settings(raw: Any) -> Settings:
         if checked in wings:
             raise SettingsError("allowed_read_wings must not contain duplicates")
         wings.append(checked)
+    if write_mode == "approved_events" and wing not in wings:
+        raise SettingsError("wing must be included in allowed_read_wings")
 
     prefetch = raw.get("prefetch", {})
     if prefetch is None:
@@ -126,6 +136,19 @@ def parse_settings(raw: Any) -> Settings:
         raise SettingsError("allowed_models must be a list of non-empty model patterns")
     allowed_models = tuple(m.strip() for m in models_raw)
 
+    write_queue = raw.get("write_queue", {})
+    if write_queue is None:
+        write_queue = {}
+    if not isinstance(write_queue, dict):
+        raise SettingsError("write_queue must be a mapping")
+    write_queue_max = _bounded_int(
+        write_queue.get("max_pending"),
+        "write_queue.max_pending",
+        1,
+        MAX_WRITE_QUEUE,
+        DEFAULT_WRITE_QUEUE_MAX,
+    )
+
     return Settings(
         profile=profile.strip(),
         wing=wing,
@@ -135,6 +158,7 @@ def parse_settings(raw: Any) -> Settings:
         max_chars=max_chars,
         timeout_ms=timeout_ms,
         allowed_models=allowed_models,
+        write_queue_max=write_queue_max,
     )
 
 

@@ -1,7 +1,7 @@
-# apexsigma-mempalace — read-only Hermes memory provider (TN-MEMPALACE-800-003)
+# apexsigma-mempalace — Hermes memory provider (TN-MEMPALACE-800)
 
-Standalone Hermes `MemoryProvider` plugin implementing the read-only pilot for
-`T-MEMPALACE-800`. It is not installed or activated by this change.
+Standalone Hermes `MemoryProvider` plugin for `T-MEMPALACE-800`. The default
+mode is read-only; it is not installed or activated by this change.
 
 ## What it does
 
@@ -20,9 +20,23 @@ Standalone Hermes `MemoryProvider` plugin implementing the read-only pilot for
 - Session- and profile-scoped in-memory cache; no class/module-level state.
 - Fail-open for Hermes: auth failure, timeout, MCP error, malformed envelope or
   server mismatch returns empty context and records a failure class/counter.
-- Read-only: `write_mode` must be `off`; `get_tool_schemas()` is empty, tool
+- Read-only by default: `write_mode` defaults to `off`, `get_tool_schemas()` is empty, tool
   dispatch refuses, and `sync_turn` / `on_session_end` / `on_memory_write` /
   `on_pre_compress` / `queue_prefetch` do no work and make no Gateway calls.
+
+## Approved-event write mode (TN-006)
+
+`write_mode: approved_events` is an explicit, disabled-by-default path for
+owner-approved events only. It accepts no raw turns, no lifecycle capture, no
+diary writes and no `mempalace_checkpoint` (whose semantic duplicate check is
+global and therefore not scope-safe). Each explicit event is written with
+`mempalace_add_drawer`, whose deterministic wing/room/content id is scope-safe,
+then read back under the configured own wing before a `stored` receipt is
+reported. Empty/credential-like events and cross-scope ids are rejected. Receipts
+and the bounded queue are process-memory only; timeout reconciliation uses
+readback/retry and delete/supersede requires the prior event receipt in the same
+process. Gateway permissions must separately allow the write/readback/delete
+tools before activation; none of this is enabled by default.
 
 ## Layout
 
@@ -85,7 +99,8 @@ Neither test calls an inference service or the production Gateway. It needs the 
 
 Coverage: success, Gateway/MCP error, malformed envelope, 401/403, timeout,
 wrong-wing discard, scope validation, context budget, cache isolation, fail-open,
-config loading and the AT-07 no-write proof.
+config loading, the AT-07 no-write proof, and TN-006 approved-event receipts,
+scope-safe duplicate control, retry/timeout reconciliation and bounded queue.
 
 ## Known gaps / risks
 
