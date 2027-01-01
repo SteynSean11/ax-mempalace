@@ -1,39 +1,39 @@
-# Owner Decision Record 001 — T-MEMPALACE-800 (draft)
+# Owner Decision Record 001 — T-MEMPALACE-800
 
 **Track:** `T-MEMPALACE-800` (proposed)  
 **Date:** 2027-01-01  
-**Author:** Týr (draft only; not an owner statement)  
-**Status:** DRAFT — owner confirmation required. Unsigned.
+**Author:** Týr (prepared for owner sign-off)  
+**Status:** SIGNED — owner approved 2027-01-01 (G0 decisions; T-MEM-800 reconciliation remains pending)
 
-> Until the owner sign-off block at the end is completed, this record is a draft. It grants no authority to configure, deploy, publish or implement anything, and it does not ratify the PRD, SPEC or TEK.
+> Signed by the owner on 2027-01-01. This record records the approved decisions below; it does not itself configure, deploy or publish anything, and does not by itself ratify the PRD, SPEC or TEK.
 
 ## 1. Purpose
 
 Freeze the owner decisions required at G0 for the proposed MemPalace Hermes memory provider (TN-MEMPALACE-800-001). No approval is recorded below except where the owner explicitly confirmed it.
 
-## 2. Settled for drafting (not final ratification)
+## 2. Approved owner positions
 
-| Item | Draft position | Basis |
+| Item | Approved position | Basis |
 |---|---|---|
-| OD-04 owner repository and final track ID/placement | `ax-mempalace`; `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` | Owner confirmed repository for drafting; collision check (§6); final ratification pending |
-| Provider identifier | `apexsigma-mempalace` (working identifier) | Proposal default; still requires owner confirmation (MP-CONFIG-002) |
+| OD-04 owner repository and final track ID/placement | `ax-mempalace`; `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` | Owner confirmed 2027-01-01; collision check (§6) |
+| Provider identifier | `apexsigma-mempalace` | Owner confirmed 2027-01-01 |
 
-"Settled for drafting" means the proposal documents and this record may use these names. It is not G0 acceptance and does not authorise implementation.
+These positions are recorded as approved in the owner sign-off in §7. They do not authorise deployment or production configuration by themselves.
 
 ## 3. Owner decisions OD-01 to OD-08
 
-All rows are PENDING unless stated. "Recommendation" is the proposal's recommendation, not a decision.
+The owner approved the proposal/recommendation for OD-01 to OD-08 on 2027-01-01; the recorded exceptions and open item are in the sign-off block.
 
-| ID | Decision needed | Proposal / recommendation | Status |
+| ID | Decision needed | Approved decision | Status |
 |---|---|---|---|
-| OD-01 | Which profile is the first provider pilot? | `tyr` — already has a Gateway route and verified known-marker recall | PENDING — owner confirmation required |
-| OD-02 | Exact per-profile memory scopes and shared read-only wings | Default-deny allowlists using the four new dedicated wings; Mercator/vida denied; shared wing read-only for all profiles | PENDING — owner confirmation required |
-| OD-03 | How caller identity is enforced at the Gateway | Per-profile authenticated Gateway client identity/token with tool and wing allowlists; the shared `hermes-local-pilot` identity is not sufficient | PENDING — owner confirmation required |
-| OD-04 | Which owner repository owns the provider package and the final track ID/placement? | `ax-mempalace`; `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` | SETTLED FOR DRAFTING (repo and ID placement only); final ratification PENDING |
-| OD-05 | Is automatic capture allowed after the read-only phase? | Only explicitly approved memory events, never raw turns; write phase is a separate owner decision (G3) | PENDING — owner confirmation required |
-| OD-06 | Should the default profile receive a Gateway route before provider rollout? | Yes; prerequisite for default-profile integration, tracked as TN-MEMPALACE-800-002 | PENDING — owner confirmation required |
-| OD-07 | Is PostgreSQL/pgvector (or AGE) storage work in scope for this track? | No; storage evaluation stays in a separate storage track | PENDING — owner confirmation required |
-| OD-08 | Which external inference providers are approved to receive recalled memory? | Owner-approved destination allowlist; absent approval, recall is disabled for that model (MP-RECALL-007) | PENDING — owner confirmation required |
+| OD-01 | Which profile is the first provider pilot? | `tyr` — already has a Gateway route and verified known-marker recall | APPROVED — 2027-01-01 |
+| OD-02 | Exact per-profile memory scopes and shared read-only wings | Default-deny allowlists using the four new dedicated wings; Mercator/vida denied; shared wing read-only for all profiles | APPROVED — 2027-01-01 |
+| OD-03 | How caller identity is enforced at the Gateway | Per-profile authenticated Gateway client identity/token with tool and wing allowlists; the shared `hermes-local-pilot` identity is not sufficient | APPROVED — 2027-01-01 |
+| OD-04 | Which owner repository owns the provider package and the final track ID/placement? | `ax-mempalace`; `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` | APPROVED — 2027-01-01 |
+| OD-05 | Is automatic capture allowed after the read-only phase? | Only explicitly approved memory events, never raw turns; write phase is a separate owner decision (G3) | APPROVED — 2027-01-01 |
+| OD-06 | Should the default profile receive a Gateway route before provider rollout? | Yes; prerequisite for default-profile integration, tracked as TN-MEMPALACE-800-002 | APPROVED — 2027-01-01 |
+| OD-07 | Is PostgreSQL/pgvector (or AGE) storage work in scope for this track? | No; storage evaluation stays in a separate storage track | APPROVED — 2027-01-01 |
+| OD-08 | Which external inference providers are approved to receive recalled memory? | OpenAI and Anthropic only; absent approval, recall is disabled for that model (MP-RECALL-007) | APPROVED — 2027-01-01 |
 
 ### 3.1 Document mapping
 
@@ -43,20 +43,20 @@ Proposal commit `15ee8f5` aligns OD-04 to owner repository plus final track ID/p
 
 | Item | Proposal | Status |
 |---|---|---|
-| Final provider identifier | `apexsigma-mempalace` | PENDING — owner confirmation required |
-| Reconciliation with `T-MEM-800` (ax-trax central-memory Gateway/Omega contract) | Confirm this provider is a distinct route, or reconcile before implementation | PENDING — owner confirmation required |
-| Wing names | See §4 | PENDING — owner confirmation required |
+| Final provider identifier | `apexsigma-mempalace` | APPROVED — 2027-01-01 |
+| Reconciliation with `T-MEM-800` (ax-trax central-memory Gateway/Omega contract) | Confirm this provider is a distinct route, or reconcile before implementation | PENDING — owner response not received; reconcile before implementation |
+| Wing names | See §4 | APPROVED via OD-02 — 2027-01-01 |
 
 ## 4. Wing names
 
-Proposed new dedicated wings (owner confirmation required; treat as proposed names, not populated memory, per MP-CONFIG-002):
+Approved new dedicated wings (OD-02, 2027-01-01; not populated until a later write-phase decision):
 
 - `hermes-memory-default`
 - `hermes-memory-tyr`
 - `hermes-memory-erotes-wolf`
 - `hermes-memory-shared`
 
-Proposed role mapping (from TEK AD-04, unconfirmed): each profile reads its own wing plus `hermes-memory-shared`; the shared wing is read-only for all profiles; each profile writes only its own wing, and not before a separate write-phase decision.
+Approved role mapping: each profile reads its own wing plus `hermes-memory-shared`; the shared wing is read-only for all profiles; each profile writes only its own wing, and not before the separate write-phase decision (G3).
 
 ## 5. Excluded domains
 
@@ -94,10 +94,10 @@ Limitation: code search covers default branches only; closed branches and histor
 
 | Field | Value |
 |---|---|
-| Owner name | ______________________ |
-| Date | ______________________ |
-| Decision (approve / approve with changes / reject) | ______________________ |
-| Approved OD-01..OD-08 exceptions or deferrals | ______________________ |
-| Signature / confirmation reference | ______________________ |
+| Owner name | Sean Steyn |
+| Date | 2027-01-01 |
+| Decision (approve / approve with changes / reject) | APPROVE |
+| Approved OD-01..OD-08 exceptions or deferrals | None for OD-01..OD-08. Separate G0 item: T-MEM-800 reconciliation remains pending. |
+| Signature / confirmation reference | GitHub: SteynSean11 |
 
-Until this block is completed by the owner, this record is a draft and grants no authority to configure, deploy or implement.
+Signed by Sean Steyn on 2027-01-01. Recorded by Týr. T-MEM-800 reconciliation remains pending before implementation.
