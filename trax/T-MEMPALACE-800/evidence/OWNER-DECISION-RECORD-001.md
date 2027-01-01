@@ -3,7 +3,7 @@
 **Track:** `T-MEMPALACE-800` (proposed)  
 **Date:** 2027-01-01  
 **Author:** Týr (prepared for owner sign-off)  
-**Status:** SIGNED — owner approved 2027-01-01 (G0 decisions; T-MEM-800 reconciliation remains pending)
+**Status:** SIGNED — owner approved 2027-01-01 (G0 decisions; T-MEM-800 route distinction confirmed)
 
 > Signed by the owner on 2027-01-01. This record records the approved decisions below; it does not itself configure, deploy or publish anything, and does not by itself ratify the PRD, SPEC or TEK.
 
@@ -44,7 +44,7 @@ Proposal commit `15ee8f5` aligns OD-04 to owner repository plus final track ID/p
 | Item | Proposal | Status |
 |---|---|---|
 | Final provider identifier | `apexsigma-mempalace` | APPROVED — 2027-01-01 |
-| Reconciliation with `T-MEM-800` (ax-trax central-memory Gateway/Omega contract) | Confirm this provider is a distinct route, or reconcile before implementation | PENDING — owner response not received; reconcile before implementation |
+| Reconciliation with `T-MEM-800` (ax-trax central-memory Gateway/Omega contract) | Confirm this provider is a distinct route, or reconcile before implementation | APPROVED — 2027-01-01: T-MEMPALACE-800 remains distinct. Omega has been replaced by MemPalace in essence; T-MEM-800 is a reusable reference for server-derived four-field namespace, idempotency and replay rules. |
 | Wing names | See §4 | APPROVED via OD-02 — 2027-01-01 |
 
 ## 4. Wing names
@@ -97,7 +97,7 @@ Limitation: code search covers default branches only; closed branches and histor
 | Owner name | Sean Steyn |
 | Date | 2027-01-01 |
 | Decision (approve / approve with changes / reject) | APPROVE |
-| Approved OD-01..OD-08 exceptions or deferrals | None for OD-01..OD-08. Separate G0 item: T-MEM-800 reconciliation remains pending. |
+| Approved OD-01..OD-08 exceptions or deferrals | None for OD-01..OD-08. T-MEM-800 route distinction confirmed 2027-01-01; reusable semantics noted for design consideration. |
 | Signature / confirmation reference | GitHub: SteynSean11 |
 
-Signed by Sean Steyn on 2027-01-01. Recorded by Týr. T-MEM-800 reconciliation remains pending before implementation.
+Signed by Sean Steyn on 2027-01-01. Recorded by Týr. T-MEM-800 remains a distinct reference track; its server-derived four-field namespace and idempotency/replay rules may inform T-MEMPALACE-800 design without replacing it.
