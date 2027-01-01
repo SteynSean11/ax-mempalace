@@ -84,9 +84,10 @@ config loading and the AT-07 no-write proof.
 
 ## Known gaps / risks
 
-- The MCP Streamable-HTTP handshake was exercised only against the fake
-  `post` router; no live Gateway dry run was performed here (AT-02 real-path
-  evidence still required).
+- The MCP Streamable-HTTP handshake is covered by fake-transport tests. A live
+  dry-run through the configured `tyr` Gateway completed without error and
+  returned no rows; full AT-02 evidence with a populated approved wing is still
+  required.
 - `queue_prefetch` is a deliberate no-op; `prefetch` performs one bounded,
   synchronous recall (Hermes already bounds it on a background thread).
 - Model gate relies on the `model` passed to `on_turn_start`; if no model has been
