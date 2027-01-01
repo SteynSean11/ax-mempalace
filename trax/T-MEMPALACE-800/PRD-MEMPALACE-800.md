@@ -162,11 +162,11 @@ The track is successful only when all of the following are evidenced on the admi
 | OD-01 | Which profile is the first provider pilot? | `tyr` (already has Gateway route and verified memory behaviour) | Needed |
 | OD-02 | Approve the exact per-profile memory scopes and shared read-only wings? | Default-deny allowlists; new dedicated wings; Mercator/vida denied | Needed |
 | OD-03 | How is caller identity enforced? | Per-profile Gateway client identity/token; shared `hermes-local-pilot` is not sufficient for enforcement | Needed |
-| OD-04 | Which owner repository owns the provider package and track? | Owner choice; proposal is a standalone Hermes plugin, not a Hermes core change | Needed |
+| OD-04 | Which owner repository owns the provider package and the final track ID/placement? | `ax-mempalace`; proposed final track ID `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` (verify unused ID across federated repos) | Needed |
 | OD-05 | Is automatic capture allowed after the read-only phase? | Only selected events, never raw turns by default | Needed |
 | OD-06 | Should default profile receive a Gateway route before provider rollout? | Yes; it is a prerequisite for default-profile integration | Needed |
 | OD-07 | Is PostgreSQL/pgvector in scope for this track? | No; evaluate the existing MemPalace backend in a separate storage track | Recommended |
-| OD-08 | Does the owner approve a final `T-MEMPALACE-800` ID and track placement? | Verify unused ID across all federated repos before publication | Needed |
+| OD-08 | Which external inference providers are approved to receive recalled memory? | Owner-approved destination allowlist; absent approval recall is disabled for that model (MP-RECALL-007) | Needed |
 
 ## 13. Traceability
 
