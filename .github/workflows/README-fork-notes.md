@@ -16,7 +16,7 @@ repositories. This directory carries the shared baseline over.
 | `workflows/mar-review.yml` | copied **byte-identical** from `ax-trax@origin/beta` | git blob `edd4a7a2043b0348844f2dd2cf5d001865c5bbaa` — the same blob as `ax-trax`, `ax-gateway`, `ax-omega` and `ax-eco-context` |
 | `workflows/mar-audit.yml` | copied byte-identical from `ax-trax@origin/beta` | git blob `ff19a727b66cf509df70fb4eef003b636b6b4bd1` — the post-merge MAR audit (SPEC-MAR-003 §12 option D) |
 | `workflows/security.yml` | adapted from the shared baseline | Gitleaks + OSV + Semgrep. CodeQL and dependency review are **not** ported: both need GitHub Advanced Security, which is not provisioned on this fork |
-| `workflows/ci.yml` | upstream's own file, minimally edited | The only change is adding `beta` to the push/PR trigger branches, so the fork's existing tests and lint run on the ApexSigma integration branch. The jobs themselves are unmodified upstream jobs |
+| `workflows/ci.yml` | adapted from upstream | Run CI on `main`, `develop` and `beta`. Keep Linux and Windows tests plus lint. macOS is not a deployment target for this fork; omit `test-macos` from both the workflow and `beta` required checks on upstream sync. |
 | `workflows/version-guard.yml` | upstream's own file, unmodified | Runs on tag pushes and PRs touching version sources |
 | `workflows/deploy-docs.yml.disabled` | upstream's file, renamed | **Disabled**: the fork has no GitHub Pages site (`GET /repos/{owner}/{repo}/pages` → 404) and no `pages: write` grant. Renamed, not deleted, so an upstream sync stays clean |
 | `workflows/bump-plugin-version.yml.disabled` | upstream's file, already disabled upstream | Untouched |

@@ -3,8 +3,7 @@ name: CI
 # `beta` is the ApexSigma integration branch for this fork: it carries the
 # MAR + Security baseline ported from the shared ApexSigma CI standard
 # (RUNBOOK-INFRA-700-001 gate GC, finding C4). Upstream's `main`/`develop`
-# triggers are unchanged. The jobs themselves are upstream's own tests and
-# lint, unmodified.
+# triggers are unchanged. This fork tests Linux and Windows only.
 #
 # The workflow `name:` was "Tests" upstream. It is "CI" here because the MAR
 # gate matches required workflows by NAME (`MAR_REQUIRED_WORKFLOWS` defaults
@@ -73,16 +72,6 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
 
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-          cache: 'pip'
-      - run: pip install -e ".[dev]"
-      - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
   lint:
     runs-on: ubuntu-latest
     steps:
