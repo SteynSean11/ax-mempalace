@@ -1,0 +1,11 @@
+name: apexsigma-mempalace
+label: ApexSigma MemPalace (read-only pilot)
+kind: standalone
+provides_middleware: [llm_request]
+version: 0.1.0
+description: >
+  Read-only Hermes memory provider for MemPalace through the ApexSigma Gateway
+  serve dispatcher. Scoped default-deny recall with a context budget; no write
+  tools, no write lifecycle actions and no direct Hub/Chroma/PostgreSQL access.
+author: ApexSigma
+license: MIT
