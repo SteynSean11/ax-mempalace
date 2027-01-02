@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import unittest
 
 from _support import (
@@ -19,12 +18,9 @@ from _support import (
 
 SOURCE_FILES = ("__init__.py", "provider.py", "gateway.py", "schemas.py")
 FORBIDDEN_TOKENS = (
-    "mempalace_add_drawer",
-    "mempalace_checkpoint",
     "mempalace_diary_write",
     "mempalace_diary_read",
     "mempalace_forget",
-    "mempalace_delete",
     "8771",  # Hub endpoint
     "chromadb",
     "psycopg",
@@ -85,14 +81,31 @@ class WriteFreeProofTests(unittest.TestCase):
                 with self.subTest(file=name, token=token):
                     self.assertNotIn(token, lowered)
 
-    def test_source_has_no_write_mode_or_mutation_tool_branch(self):
-        provider_text = (PLUGIN_DIR / "provider.py").read_text(encoding="utf-8")
-        self.assertIsNone(
-            re.search(r"mempalace_[a-z_]*write|add_drawer|checkpoint\(", provider_text)
-        )
+    def test_source_has_no_checkpoint_or_diary_write_path(self):
+        for name in SOURCE_FILES:
+            text = (PLUGIN_DIR / name).read_text(encoding="utf-8")
+            with self.subTest(file=name):
+                self.assertNotIn("mempalace_checkpoint", text)
+                self.assertNotIn("mempalace_diary_write", text)
         gateway_text = (PLUGIN_DIR / "gateway.py").read_text(encoding="utf-8")
         self.assertIn('SERVE_TOOL = "serve"', gateway_text)
         self.assertIn('SEARCH_TOOL = "mempalace_search"', gateway_text)
+        self.assertIn('ADD_TOOL = "mempalace_add_drawer"', gateway_text)
+
+    def test_write_mode_off_refuses_explicit_write_calls_without_gateway_traffic(self):
+        transport = FakeTransport()
+        provider = make_provider(transport)
+        event = {"event_id": "evt-1", "content": "approved fact", "source": "owner"}
+        receipt = provider.submit_approved_events([event])
+        self.assertEqual(receipt["added"], [])
+        self.assertEqual(receipt["duplicates"], [])
+        self.assertEqual(receipt["pending"], [])
+        self.assertTrue(receipt["errors"])
+        self.assertEqual(provider.enqueue_approved_event(event)["status"], "failed")
+        self.assertEqual(provider.delete_approved_event("evt-1")["deleted"], [])
+        self.assertEqual(provider.process_pending_writes()["added"], [])
+        self.assertEqual(transport.calls, [])
+        self.assertEqual(provider.get_tool_schemas(), [])
 
     def test_register_returns_read_only_provider_instances(self):
         captured = []

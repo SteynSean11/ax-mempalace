@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from collections import Counter
@@ -33,6 +34,18 @@ logger = logging.getLogger("apexsigma_mempalace")
 
 _MAX_CACHE_ENTRIES = 64
 _MAX_QUERY_CHARS = 250
+WRITE_MODE_APPROVED_EVENTS = "approved_events"
+WRITE_ROOM = "approved-events"
+_MAX_EVENT_ID_CHARS = 128
+_MAX_SOURCE_CHARS = 120
+_READBACK_LIMIT = 3
+_SECRET_PATTERNS = (
+    re.compile(r"sk-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{16,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{12,}={0,2}"),
+    re.compile(r"(?i)\b(?:password|passwd|api[_-]?key|access[_-]?token)\s*[:=]\s*\S+"),
+)
 
 
 def _nested(config: dict[str, Any], path: tuple[str, ...]) -> Any:
@@ -101,6 +114,9 @@ class Provider(MemoryProvider):
         self._cache: dict[tuple[str, ...], tuple[float, str, int]] = {}
         self._lock = threading.RLock()
         self._stats: Counter[str] = Counter()
+        self._write_lock = threading.RLock()
+        self._write_pending: dict[str, dict[str, Any]] = {}
+        self._write_receipts: dict[str, dict[str, Any]] = {}
 
     # -- MemoryProvider contract ---------------------------------------------
 
@@ -275,11 +291,163 @@ class Provider(MemoryProvider):
         return ""
 
     def on_memory_write(self, action: str, target: str, content: str, metadata=None) -> None:
-        """No recursive mirroring in read-only mode."""
+        """No recursive mirroring."""
         return None
 
+    # -- Explicit approved-event persistence --------------------------------
+    #
+    # Only an explicit approved-event call reaches this path; lifecycle hooks
+    # never enqueue. Writes use Hub add_drawer (deterministic wing/room/content
+    # id, scope-safe) rather than checkpoint (global unscoped dedup).
+
+    def submit_approved_events(self, events: list[dict[str, Any]]) -> dict[str, Any]:
+        """Enqueue explicit approved events, process them, and return per-item receipts."""
+        if not isinstance(events, list):
+            return {
+                "added": [],
+                "duplicates": [],
+                "errors": [{"status": "failed", "error": "events must be a list"}],
+                "pending": [],
+            }
+        with self._write_lock:
+            if not self._resolve():
+                self._stats["write_rejected"] += 1
+                return {
+                    "added": [],
+                    "duplicates": [],
+                    "errors": [{"status": "failed", "error": "provider unavailable"}],
+                    "pending": [],
+                }
+            for index, event in enumerate(events):
+                self._enqueue_locked(event, index)
+            return self._process_pending_locked()
+
+    def enqueue_approved_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        """Queue one approved event without sending it yet (bounded backpressure)."""
+        with self._write_lock:
+            if not self._resolve():
+                return {"status": "failed", "error": "provider unavailable"}
+            return self._enqueue_locked(event, 0)
+
+    def process_pending_writes(self) -> dict[str, Any]:
+        """Send queued events and reconcile any unknown/timeout attempts."""
+        with self._write_lock:
+            if not self._resolve():
+                return self._write_receipt_view()
+            return self._process_pending_locked()
+
+    def reconcile_writes(self) -> dict[str, Any]:
+        return self.process_pending_writes()
+
+    def write_receipt(self) -> dict[str, Any]:
+        with self._write_lock:
+            return self._write_receipt_view()
+
+    def pending_writes(self) -> list[dict[str, Any]]:
+        with self._write_lock:
+            seen: set[str] = set()
+            out: list[dict[str, Any]] = []
+            for event_id in self._write_pending:
+                seen.add(event_id)
+                receipt = self._write_receipts.get(event_id) or {
+                    "event_id": event_id,
+                    "status": "pending",
+                }
+                out.append(self._public_receipt(receipt))
+            for event_id, receipt in self._write_receipts.items():
+                if receipt.get("status") == "pending" and event_id not in seen:
+                    out.append(self._public_receipt(receipt))
+            return out
+
+    def delete_approved_event(self, event_id: str) -> dict[str, Any]:
+        """Delete one previously stored event, refusing cross-scope records."""
+        with self._write_lock:
+            error = self._write_ready_error()
+            if error:
+                return {"deleted": [], "errors": [{"event_id": event_id, **error}]}
+            settings = self._settings
+            assert settings is not None and self._client is not None
+            receipt = self._write_receipts.get(event_id)
+            drawer_id = receipt.get("drawer_id") if receipt else None
+            if not receipt or not drawer_id:
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {"event_id": event_id, "status": "failed", "error": "event_unknown"}
+                    ],
+                }
+            try:
+                current = self._client.get_drawer(
+                    drawer_id=drawer_id, timeout_ms=settings.timeout_ms
+                )
+            except GatewayError as exc:
+                self._stats["write_errors"] += 1
+                if exc.failure_class == "timeout":
+                    self._set_pending(
+                        event_id, "delete_readback_timeout_unknown", drawer_id=drawer_id
+                    )
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {
+                            "event_id": event_id,
+                            "status": "pending" if exc.failure_class == "timeout" else "failed",
+                            "error": f"delete_readback_{exc.failure_class}",
+                        }
+                    ],
+                }
+            if current.get("error"):
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {"event_id": event_id, "status": "failed", "error": "event_not_found"}
+                    ],
+                }
+            if current.get("wing") != settings.wing:
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {
+                            "event_id": event_id,
+                            "status": "failed",
+                            "error": "cross_scope_delete_refused",
+                        }
+                    ],
+                }
+            try:
+                result = self._client.delete_drawer(
+                    drawer_id=drawer_id, timeout_ms=settings.timeout_ms
+                )
+            except GatewayError as exc:
+                self._stats["write_errors"] += 1
+                if exc.failure_class == "timeout":
+                    self._set_pending(event_id, "delete_timeout_unknown", drawer_id=drawer_id)
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {
+                            "event_id": event_id,
+                            "status": "pending" if exc.failure_class == "timeout" else "failed",
+                            "error": f"delete_{exc.failure_class}",
+                        }
+                    ],
+                }
+            if not result.get("success"):
+                return {
+                    "deleted": [],
+                    "errors": [
+                        {"event_id": event_id, "status": "failed", "error": "hub_refused_delete"}
+                    ],
+                }
+            receipt["status"] = "deleted"
+            self._stats["write_deleted"] += 1
+            return {
+                "deleted": [{"event_id": event_id, "drawer_id": drawer_id, "status": "deleted"}],
+                "errors": [],
+            }
+
     def get_tool_schemas(self) -> list[dict[str, Any]]:
-        """Read-only provider exposes no tools at all."""
+        """No automatic tool schemas are exposed in any mode."""
         return []
 
     def handle_tool_call(self, tool_name: str, args: dict[str, Any], **kwargs) -> str:
@@ -301,6 +469,418 @@ class Provider(MemoryProvider):
 
     def stats(self) -> dict[str, int]:
         return dict(self._stats)
+
+    # -- Approved-event write internals --------------------------------------
+
+    def _write_ready_error(self) -> Optional[dict[str, str]]:
+        settings = self._settings
+        if settings is None or self._client is None:
+            return {"status": "failed", "error": "provider unavailable"}
+        if settings.write_mode != WRITE_MODE_APPROVED_EVENTS:
+            self._stats["write_rejected"] += 1
+            return {"status": "failed", "error": "write_mode_off"}
+        if not settings.wing or settings.wing == "hermes-memory-shared":
+            return {"status": "failed", "error": "write_scope_invalid"}
+        return None
+
+    @staticmethod
+    def _valid_event_id(value: Any) -> bool:
+        return (
+            isinstance(value, str)
+            and 0 < len(value) <= _MAX_EVENT_ID_CHARS
+            and value == value.strip()
+            and not any(ch.isspace() or ord(ch) < 32 for ch in value)
+        )
+
+    def _validate_event(self, event: Any, settings: Settings):
+        if not isinstance(event, dict):
+            return None, "event must be an object"
+        event_id = event.get("event_id")
+        if not self._valid_event_id(event_id):
+            return None, "event_id must be a stable non-empty token"
+        content = event.get("content")
+        if not isinstance(content, str) or not content.strip():
+            return None, "content must be a non-empty string"
+        source = event.get("source")
+        if not isinstance(source, str) or not source.strip():
+            return None, "source must be a non-empty string"
+        source = _normalize_text(source)
+        if len(source) > _MAX_SOURCE_CHARS:
+            return None, "source is too long"
+        if any(pattern.search(content) or pattern.search(source) for pattern in _SECRET_PATTERNS):
+            return None, "content rejected: credential-like value"
+        wing = event.get("wing")
+        if wing is not None and wing != settings.wing:
+            return None, "event wing is outside configured write scope"
+        supersedes = event.get("supersedes")
+        corrects = event.get("corrects")
+        if supersedes and corrects and supersedes != corrects:
+            return None, "conflicting supersedes/corrects"
+        supersedes = supersedes or corrects
+        if supersedes is not None:
+            if not self._valid_event_id(supersedes) or supersedes == event_id:
+                return None, "invalid supersedes event_id"
+        return (
+            {
+                "event_id": event_id,
+                "content": content,
+                "source": source,
+                "supersedes": supersedes,
+            },
+            "",
+        )
+
+    @staticmethod
+    def _provenance(event: dict[str, Any]) -> str:
+        return f"{event['source']} event={event['event_id']}"
+
+    @staticmethod
+    def _public_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
+        fields = ("event_id", "status", "drawer_id", "reason", "error", "reconciled", "retried")
+        return {key: receipt[key] for key in fields if receipt.get(key) not in (None, "")}
+
+    def _record_error_locked(
+        self, event_id: Any, error: str, *, index: int = 0, suffix: str = "error"
+    ) -> dict[str, Any]:
+        key = event_id if isinstance(event_id, str) and event_id else f"invalid-{index}"
+        receipt = {
+            "event_id": key,
+            "status": "failed",
+            "error": error,
+        }
+        self._write_receipts[f"{key}#{suffix}"] = receipt
+        self._stats["write_errors"] += 1
+        return self._public_receipt(receipt)
+
+    def _enqueue_locked(self, event: Any, index: int = 0) -> dict[str, Any]:
+        error = self._write_ready_error()
+        raw_id = event.get("event_id") if isinstance(event, dict) else None
+        if error:
+            return self._record_error_locked(raw_id, error["error"], index=index, suffix="rejected")
+        settings = self._settings
+        assert settings is not None
+        normalized, validation_error = self._validate_event(event, settings)
+        if validation_error:
+            return self._record_error_locked(
+                raw_id, validation_error, index=index, suffix="invalid"
+            )
+        event_id = normalized["event_id"]
+        content_hash = hashlib.sha256(normalized["content"].encode()).hexdigest()[:16]
+        existing = self._write_receipts.get(event_id)
+        if existing and existing.get("content_hash") and existing["content_hash"] != content_hash:
+            return self._record_error_locked(
+                event_id, "event_id_content_conflict", index=index, suffix="conflict"
+            )
+        if existing and existing.get("status") in ("stored", "duplicate"):
+            self._stats["write_duplicates"] += 1
+            public = {
+                **self._public_receipt(existing),
+                "status": "duplicate",
+                "reason": "event_id_already_stored",
+            }
+            self._write_receipts[f"{event_id}#duplicate"] = {
+                **existing,
+                **public,
+            }
+            return public
+        if event_id in self._write_pending:
+            self._stats["write_duplicates"] += 1
+            return self._public_receipt(
+                self._write_receipts.get(event_id)
+                or {"event_id": event_id, "status": "pending", "reason": "already_queued"}
+            )
+        if len(self._write_pending) >= settings.write_queue_max:
+            self._stats["write_queue_full"] += 1
+            receipt = {
+                "event_id": event_id,
+                "status": "pending",
+                "reason": "queue_full",
+                "error": "queue_full",
+                "content_hash": content_hash,
+            }
+            self._write_receipts[event_id] = receipt
+            return self._public_receipt(receipt)
+        self._write_pending[event_id] = {
+            "event": normalized,
+            "attempted": False,
+            "drawer_id": None,
+        }
+        self._write_receipts[event_id] = {
+            "event_id": event_id,
+            "status": "pending",
+            "reason": "queued",
+            "content_hash": content_hash,
+        }
+        self._stats["write_submitted"] += 1
+        return self._public_receipt(self._write_receipts[event_id])
+
+    def _set_receipt(self, event_id: str, status: str, **fields: Any) -> None:
+        receipt = self._write_receipts.setdefault(event_id, {"event_id": event_id})
+        receipt["status"] = status
+        for key in ("reason", "error", "reconciled", "retried"):
+            receipt.pop(key, None)
+        if status == "failed":
+            receipt.pop("drawer_id", None)
+        for key, value in fields.items():
+            if value not in (None, ""):
+                receipt[key] = value
+
+    def _set_pending(self, event_id: str, reason: str, **fields: Any) -> None:
+        receipt = self._write_receipts.setdefault(event_id, {"event_id": event_id})
+        receipt["status"] = "pending"
+        receipt["reason"] = reason
+        receipt.pop("error", None)
+        for key, value in fields.items():
+            if value not in (None, ""):
+                receipt[key] = value
+        self._stats["write_pending"] += 1
+
+    def _write_receipt_view(self) -> dict[str, Any]:
+        view: dict[str, Any] = {
+            "added": [],
+            "duplicates": [],
+            "errors": [],
+            "pending": [],
+        }
+        for receipt in self._write_receipts.values():
+            status = receipt.get("status")
+            bucket = {
+                "stored": "added",
+                "duplicate": "duplicates",
+                "failed": "errors",
+                "pending": "pending",
+            }.get(status)
+            if bucket:
+                view[bucket].append(self._public_receipt(receipt))
+        return view
+
+    def _process_pending_locked(self) -> dict[str, Any]:
+        if self._write_ready_error():
+            return self._write_receipt_view()
+        settings = self._settings
+        assert settings is not None and self._client is not None
+        for event_id in list(self._write_pending):
+            entry = self._write_pending.get(event_id)
+            if entry is not None and not self._process_entry(settings, entry):
+                self._write_pending.pop(event_id, None)
+        return self._write_receipt_view()
+
+    def _verify_drawer(
+        self, settings: Settings, drawer_id: str, event: dict[str, Any], provenance: str
+    ):
+        assert self._client is not None
+        try:
+            payload = self._client.get_drawer(drawer_id=drawer_id, timeout_ms=settings.timeout_ms)
+        except GatewayError as exc:
+            if exc.failure_class == "timeout":
+                return "pending", "timeout"
+            return "pending", exc.failure_class
+        if payload.get("error"):
+            return "not_found", "not_found"
+        if payload.get("wing") != settings.wing or payload.get("content") != event["content"]:
+            return "mismatch", "scope_or_content"
+        return "stored", ""
+
+    def _search_readback(
+        self, settings: Settings, event: dict[str, Any], provenance: str
+    ) -> tuple[Optional[dict[str, Any]], str]:
+        assert self._client is not None
+        try:
+            rows = self._client.search(
+                query=event["content"][:_MAX_QUERY_CHARS],
+                wing=settings.wing,
+                limit=_READBACK_LIMIT,
+                timeout_ms=settings.timeout_ms,
+                source_file=provenance,
+            )
+        except GatewayError as exc:
+            self._stats[f"write_error_{exc.failure_class}"] += 1
+            return None, exc.failure_class
+        for row in rows:
+            if row.get("wing") != settings.wing or row.get("source_file") != provenance:
+                continue
+            body = _normalize_text(row.get("text") or row.get("content"))
+            if body != _normalize_text(event["content"]):
+                continue
+            return row, ""
+        return None, ""
+
+    def _resolve_prior(self, settings: Settings, event: dict[str, Any]):
+        prior_event = event.get("supersedes")
+        prior_receipt = self._write_receipts.get(prior_event) if prior_event else None
+        prior_drawer = prior_receipt.get("drawer_id") if prior_receipt else None
+        if (
+            not prior_receipt
+            or not prior_drawer
+            or prior_receipt.get("status") not in ("stored", "duplicate")
+        ):
+            return None, "supersedes_unknown_event"
+        assert self._client is not None
+        try:
+            current = self._client.get_drawer(
+                drawer_id=prior_drawer, timeout_ms=settings.timeout_ms
+            )
+        except GatewayError as exc:
+            if exc.failure_class == "timeout":
+                return None, "__pending__"
+            return None, f"supersedes_check_{exc.failure_class}"
+        if current.get("error"):
+            return None, "supersedes_unknown_event"
+        if current.get("wing") != settings.wing:
+            return None, "cross_scope_supersede_refused"
+        return prior_drawer, ""
+
+    def _delete_prior(self, settings: Settings, prior_event: str, prior_drawer: str) -> bool:
+        assert self._client is not None
+        try:
+            current = self._client.get_drawer(
+                drawer_id=prior_drawer, timeout_ms=settings.timeout_ms
+            )
+            if current.get("error") or current.get("wing") != settings.wing:
+                return False
+            result = self._client.delete_drawer(
+                drawer_id=prior_drawer, timeout_ms=settings.timeout_ms
+            )
+        except GatewayError:
+            self._stats["write_errors"] += 1
+            return False
+        if not result.get("success"):
+            return False
+        receipt = self._write_receipts.get(prior_event)
+        if receipt:
+            receipt["status"] = "superseded"
+        self._stats["write_deleted"] += 1
+        return True
+
+    def _process_entry(self, settings: Settings, entry: dict[str, Any]) -> bool:
+        assert self._client is not None
+        event = entry["event"]
+        event_id = event["event_id"]
+        provenance = self._provenance(event)
+        if entry.get("attempted"):
+            if entry.get("drawer_id"):
+                verdict, detail = self._verify_drawer(
+                    settings, entry["drawer_id"], event, provenance
+                )
+                if verdict == "stored":
+                    if event.get("supersedes") and not entry.get("superseded_done"):
+                        prior_event = event["supersedes"]
+                        prior_receipt = self._write_receipts.get(prior_event) or {}
+                        prior_drawer = entry.get("supersedes_drawer_id") or prior_receipt.get(
+                            "drawer_id"
+                        )
+                        if not prior_drawer or not self._delete_prior(
+                            settings, prior_event, prior_drawer
+                        ):
+                            self._set_pending(
+                                event_id, "supersede_delete_failed", drawer_id=entry["drawer_id"]
+                            )
+                            return True
+                    self._stats["write_reconciled"] += 1
+                    self._set_receipt(
+                        event_id,
+                        "stored",
+                        drawer_id=entry["drawer_id"],
+                        reconciled="readback_after_timeout",
+                    )
+                    return False
+                if verdict == "pending":
+                    self._set_pending(event_id, f"readback_{detail}", drawer_id=entry["drawer_id"])
+                    return True
+                if verdict == "mismatch":
+                    self._stats["write_errors"] += 1
+                    self._set_receipt(
+                        event_id, "failed", error="readback_mismatch", drawer_id=entry["drawer_id"]
+                    )
+                    return False
+            else:
+                row, search_error = self._search_readback(settings, event, provenance)
+                if search_error:
+                    self._set_pending(event_id, f"reconcile_{search_error}")
+                    return True
+                if row:
+                    drawer_id = row.get("id") or row.get("drawer_id")
+                    self._stats["write_reconciled"] += 1
+                    self._set_receipt(
+                        event_id,
+                        "stored",
+                        drawer_id=str(drawer_id) if drawer_id else None,
+                        reconciled="readback_after_timeout",
+                    )
+                    return False
+            entry["retried"] = True
+        prior_id = None
+        if event.get("supersedes"):
+            prior_id, prior_error = self._resolve_prior(settings, event)
+            if prior_error == "__pending__":
+                self._set_pending(event_id, "supersede_check_timeout")
+                return True
+            if prior_error:
+                self._stats["write_errors"] += 1
+                self._set_receipt(event_id, "failed", error=prior_error)
+                return False
+        try:
+            payload = self._client.add_drawer(
+                wing=settings.wing,
+                room=WRITE_ROOM,
+                content=event["content"],
+                source_file=provenance,
+                timeout_ms=settings.timeout_ms,
+            )
+        except GatewayError as exc:
+            if exc.failure_class == "timeout":
+                entry["attempted"] = True
+                self._stats["write_timeout"] += 1
+                self._set_pending(event_id, "timeout_unknown")
+                return True
+            self._stats["write_errors"] += 1
+            self._set_receipt(event_id, "failed", error=exc.failure_class)
+            return False
+        if not isinstance(payload, dict):
+            self._stats["write_errors"] += 1
+            self._set_receipt(event_id, "failed", error="malformed_hub_result")
+            return False
+        if not payload.get("success"):
+            self._stats["write_errors"] += 1
+            raw_error = str(payload.get("error") or "hub_refused")
+            self._set_receipt(event_id, "failed", error=raw_error[:120])
+            return False
+        drawer_id = payload.get("drawer_id")
+        if not isinstance(drawer_id, str) or not drawer_id:
+            entry["attempted"] = True
+            self._set_pending(event_id, "missing_drawer_id")
+            return True
+        entry["drawer_id"] = drawer_id
+        entry["attempted"] = True
+        verdict, detail = self._verify_drawer(settings, drawer_id, event, provenance)
+        if verdict == "pending":
+            self._set_pending(event_id, f"readback_{detail}", drawer_id=drawer_id)
+            return True
+        if verdict == "not_found":
+            self._set_pending(event_id, "readback_not_found", drawer_id=drawer_id)
+            return True
+        if verdict == "mismatch":
+            self._stats["write_errors"] += 1
+            self._set_receipt(event_id, "failed", error="readback_mismatch", drawer_id=drawer_id)
+            return False
+        if prior_id:
+            if not self._delete_prior(settings, event["supersedes"], prior_id):
+                entry["supersedes_drawer_id"] = prior_id
+                self._set_pending(event_id, "supersede_delete_failed", drawer_id=drawer_id)
+                return True
+            entry["superseded_done"] = True
+        if payload.get("reason") == "already_exists":
+            self._stats["write_duplicates"] += 1
+            self._set_receipt(event_id, "duplicate", drawer_id=drawer_id, reason="already_exists")
+        else:
+            self._stats["write_added"] += 1
+            self._set_receipt(
+                event_id,
+                "stored",
+                drawer_id=drawer_id,
+                reconciled="retried_after_timeout" if entry.get("retried") else None,
+            )
+        return False
 
     # -- Internal ------------------------------------------------------------
 
