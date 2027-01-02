@@ -2,14 +2,18 @@
 
 **Track:** `T-MEMPALACE-800`
 
-**Status:** `contract-accepted` only on owner sign-off and governed merge (SPEC §1); proposed until then.
+**Status:** Proposed for G0 owner review. No execution authority (SPEC §1).
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companions:** `PRD-MEMPALACE-800.md`, `TEK-MEMPALACE-800.md`
 
 ## 1. Status and interpretation
 
-G0 admits the PRD, TEK, SPEC and TNP only after Sean Steyn posts an owner decision on the reviewed ratification PR head and that head lands on `beta` through the required checks. The decision must identify the revision and scope. Until both occur the track remains proposed. A decision on changed bytes does not carry forward.
+This is a proposal for owner ratification, not a record of acceptance. The signed design choices are inputs, not sign-off on this revision. The ledger and both indexes remain proposed, with no approval entry or task transition in this change.
+
+1. After the required reviews on the exact draft head, Sean Steyn may personally ratify the PRD, TEK, SPEC and TNP by a decision on the contract PR identifying the head, base, tracked manifest and scope. Any change to the reviewed pair requires fresh checks and a new decision.
+2. The reviewed contract must land through a governed merge. A merge alone is not ratification. Verify the owner comment, its timing before readiness, the landed revision and the manifest against that decision.
+3. Only then may a separate, owner-authorised ledger change cite the verified decision and reconcile `metadata.json` and both indexes to `contract-accepted` under TN-001.2. The track stays proposed and non-executable until that reconciliation lands.
 
 Contract acceptance defines scope through the `tyr` read-only pilot (TN-001 through TN-005). It neither closes tasks nor grants execution, waives prior deviations, approves a live change or accepts G1–G4 evidence. Storage (G5) is separate. The original baseline is historical.
 

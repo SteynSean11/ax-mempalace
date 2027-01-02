@@ -2,11 +2,11 @@
 
 **Track:** `T-MEMPALACE-800`
 
-**Status:** `contract-accepted` only on owner sign-off and governed merge (SPEC §1); proposed until then.
+**Status:** Proposed for G0 owner review. No execution authority (SPEC §1).
 **Date:** 2027-01-01  
 **Owner:** Sean Steyn  
 **Author:** Týr  
-**Authority:** Contract admission only. No task start, live change or operational acceptance.
+**Authority:** Candidate contract only. No task start, live change or operational acceptance.
 
 ## 1. Executive summary
 

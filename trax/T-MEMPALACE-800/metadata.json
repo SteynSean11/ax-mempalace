@@ -9,24 +9,6 @@
     ]
   },
   "created_at": "2027-01-01T00:00:00Z",
-  "status": "contract-accepted",
-  "active_task": null,
-  "approval": {
-    "effective_when": "Owner sign-off on exact PR head followed by governed beta merge (SPEC §1).",
-    "decision_reference": "Owner comment on the ratification PR; use the GitHub author and timestamp.",
-    "approved_tns": [
-      "TN-MEMPALACE-800-001",
-      "TN-MEMPALACE-800-002",
-      "TN-MEMPALACE-800-003",
-      "TN-MEMPALACE-800-004",
-      "TN-MEMPALACE-800-005"
-    ],
-    "approved_scope": "Contract only: default Gateway route prerequisite and tyr read-only pilot design, write_mode off. No task start or closure.",
-    "decisions": "evidence/OWNER-DECISION-RECORD-001.md; OD-08 clarified in SPEC §10",
-    "not_approved": [
-      "Live changes or acceptance of pilot evidence",
-      "G3 writes, G4 rollout, G5 storage",
-      "Exceptions to owner-only controls or ESTOP"
-    ]
-  }
+  "status": "proposed",
+  "approval": {}
 }

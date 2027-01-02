@@ -2,7 +2,7 @@
 
 **Track:** `T-MEMPALACE-800`
 
-**Status:** `contract-accepted` only on owner sign-off and governed merge (SPEC §1); proposed until then.
+**Status:** Proposed for G0 owner review. No execution authority (SPEC §1).
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companion documents:** `PRD-MEMPALACE-800.md`, `SPEC-MEMPALACE-800.md`
