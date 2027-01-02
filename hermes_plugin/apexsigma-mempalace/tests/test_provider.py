@@ -282,6 +282,34 @@ class BudgetTests(unittest.TestCase):
         self.assertLessEqual(len(outputs[0]), 1500)
 
 
+class VerbatimWhitespaceTests(unittest.TestCase):
+    def test_recalled_code_keeps_newlines_indentation_and_tabs(self):
+        code = "def greet(name):\n\tif name:\n\t\treturn f'hi {name}'\n\treturn 'hi'\n"
+        transport = FakeTransport(
+            envelope([row(TYR, code, row_id="code1")]),
+            envelope([]),
+        )
+        provider = make_provider(transport)
+        context = recall(provider, "show me the greet function", session_id="sess-1")
+        self.assertIn(code, context)
+
+    def test_budget_truncation_keeps_internal_whitespace_and_limit(self):
+        code = "".join(f"    step{i}()\n\tcheck({i})\n" for i in range(60))
+        settings = copy.deepcopy(SETTINGS)
+        settings["prefetch"] = {"max_results": 2, "max_chars": 240, "timeout_ms": 1000}
+        transport = FakeTransport(
+            envelope([row(TYR, code, row_id="code1")]),
+            envelope([]),
+        )
+        provider = make_provider(transport, settings=settings)
+        context = recall(provider, "show the long code block", session_id="sess-1")
+        self.assertLessEqual(len(context), 240)
+        self.assertIn("…", context)
+        self.assertIn("    step0()", context)
+        self.assertIn("\n\tcheck(0)", context)
+        self.assertGreater(provider.stats().get("truncated", 0), 0)
+
+
 class CacheIsolationTests(unittest.TestCase):
     def test_duplicate_query_within_session_uses_cache(self):
         transport = FakeTransport(
