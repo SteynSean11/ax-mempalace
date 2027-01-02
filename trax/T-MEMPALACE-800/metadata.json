@@ -9,6 +9,11 @@
     ]
   },
   "created_at": "2027-01-01T00:00:00Z",
-  "status": "proposed",
-  "approval": {}
+  "status": "approved",
+  "approval": {
+    "approved_by": "Sean Steyn (SigmaDev11)",
+    "approved_at": "2027-01-02T00:00:00Z",
+    "scope": "PRD, TEK, SPEC and TNP; G2 live read-only pilot on tyr; write_mode off; G3/G4 not approved",
+    "record": "Owner instruction 2027-01-02: Claude subscription SDK is Anthropic and allowlisted; the rest is ratified and approved; proceed with implementation"
+  }
 }
