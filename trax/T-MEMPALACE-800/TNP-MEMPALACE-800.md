@@ -38,8 +38,8 @@ Add a scoped, read-only-first Hermes memory provider that uses the existing MemP
 - [ ] [TN-MEMPALACE-800-007] **Roll out and prove rollback**: Enable approved profiles one at a time, verify scoped recall and denied controls, monitor, and prove provider disable restores native-only behaviour without deleting Hub data. `depends_on: [TN-MEMPALACE-800-006]`
 ## 5. Notes & Context
 
-- Proposed track only; no execution, configuration or production-change authority is implied.
-- `T-MEMPALACE-700` remains a separate track and is not closed, amended or carried by this proposal.
+- SPEC §1 governs contract admission. Operational acceptance and task starts remain separate.
+- `T-MEMPALACE-700` remains a separate track and is not closed, amended or carried by this track.
 - Storage migration to PostgreSQL/pgvector or Apache AGE is out of scope for this track.
 
 ## 6. Operational subtask checklist

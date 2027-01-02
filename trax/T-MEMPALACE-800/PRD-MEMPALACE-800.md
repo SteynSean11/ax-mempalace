@@ -1,23 +1,24 @@
 # PRD-MEMPALACE-800 — MemPalace Memory Provider Integration and Hardening
 
-**Track:** `T-MEMPALACE-800` (proposed)  
-**Status:** Proposed — owner review required  
+**Track:** `T-MEMPALACE-800`
+
+**Status:** Proposed for G0 owner review. No execution authority (SPEC §1).
 **Date:** 2027-01-01  
 **Owner:** Sean Steyn  
 **Author:** Týr  
-**Authority:** Proposal only. No execution, publication or deployment is authorised by this document.
+**Authority:** Candidate contract only. No task start, live change or operational acceptance.
 
 ## 1. Executive summary
 
-Hermes has working explicit MemPalace tools on two of its three profiles, but no profile has MemPalace registered as its external memory provider. All three profiles report `Provider: (none — built-in only)`. Týr and Erotes-Wolf can query the MemPalace Hub through the ApexSigma Gateway; the default profile has no configured Gateway route. Automatic recall, selective persistence, write verification and failure reporting are therefore absent.
+**Original baseline (2027-01-01, not current state):** Hermes has working explicit MemPalace tools on two of its three profiles, but no profile has MemPalace registered as its external memory provider. All three profiles report `Provider: (none — built-in only)`. Týr and Erotes-Wolf can query the MemPalace Hub through the ApexSigma Gateway; the default profile has no configured Gateway route. Automatic recall, selective persistence, write verification and failure reporting are therefore absent.
 
-This track proposes a small ApexSigma-specific Hermes memory provider that uses the existing Hub and Gateway, starts in read-only mode, and only later adds approved, verified persistence. It also proposes the minimum hardening needed before automatic memory can be enabled: explicit profile scopes, a trustworthy caller identity, allowlisted read wings, bounded context, visible failures and an owner-controlled rollout.
+This track defines a small ApexSigma-specific Hermes memory provider that uses the existing Hub and Gateway, starts in read-only mode, and only later adds approved, verified persistence. It also defines the minimum hardening needed before automatic memory can be enabled: explicit profile scopes, a trustworthy caller identity, allowlisted read wings, bounded context, visible failures and an owner-controlled rollout.
 
-## 2. Current state and evidence
+## 2. Original baseline and evidence
 
 **Adjacent track:** `T-MEMPALACE-700` owns the persistent MemPalace backend and hook-transport contract. This track consumes the existing Hub and Gateway; it does not deploy, migrate or replace the backend.
 
-**Related central-memory contract:** `T-MEM-800` in `ax-trax` (ApexSigma Central-Memory Contract Freeze) defines a separate Gateway/Omega memory route and namespace contract. This proposal is MemPalace-provider-side; it must not be read as replacing or contradicting `T-MEM-800`. Before implementation, the owner must confirm whether this provider remains a distinct route or is reconciled with `T-MEM-800`'s Hermes recall/store contract.
+`T-MEM-800` is a separate reference for namespace and replay semantics, not a second live writer ([Owner Decision Record 001](evidence/OWNER-DECISION-RECORD-001.md) §3.2).
 
 The following is the baseline recorded in `notes/hub01-governance/mempalace-provider-decision.md` and verified on `hub01`:
 
@@ -155,18 +156,20 @@ The track is successful only when all of the following are evidenced on the admi
 | Storage migration coupling | Provider breaks during pgvector/AGE work | Talk only MCP; storage-engine abstraction; migration separate track |
 | Historical transcript wings are mistaken for new memory | Unwanted data in recall | New dedicated wings; old `wing_hermes-*` excluded until explicitly reviewed |
 
-## 12. Owner decisions required before implementation
+## 12. Owner decisions
 
-| ID | Decision | Recommendation | Status |
+[Owner Decision Record 001](evidence/OWNER-DECISION-RECORD-001.md) §3 records the following scope decisions, not contract sign-off or activation. SPEC §10 clarifies OD-08.
+
+| ID | Decision | Outcome | Status |
 |---|---|---|---|
-| OD-01 | Which profile is the first provider pilot? | `tyr` (already has Gateway route and verified memory behaviour) | Needed |
-| OD-02 | Approve the exact per-profile memory scopes and shared read-only wings? | Default-deny allowlists; new dedicated wings; Mercator/vida denied | Needed |
-| OD-03 | How is caller identity enforced? | Per-profile Gateway client identity/token; shared `hermes-local-pilot` is not sufficient for enforcement | Needed |
-| OD-04 | Which owner repository owns the provider package and the final track ID/placement? | `ax-mempalace`; proposed final track ID `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` (verify unused ID across federated repos) | Needed |
-| OD-05 | Is automatic capture allowed after the read-only phase? | Only selected events, never raw turns by default | Needed |
-| OD-06 | Should default profile receive a Gateway route before provider rollout? | Yes; it is a prerequisite for default-profile integration | Needed |
-| OD-07 | Is PostgreSQL/pgvector in scope for this track? | No; evaluate the existing MemPalace backend in a separate storage track | Recommended |
-| OD-08 | Which external inference providers are approved to receive recalled memory? | Owner-approved destination allowlist; absent approval recall is disabled for that model (MP-RECALL-007) | Needed |
+| OD-01 | Which profile is the first provider pilot? | `tyr` — already has a Gateway route and verified known-marker recall | APPROVED — 2027-01-01 |
+| OD-02 | Exact per-profile memory scopes and shared read-only wings | Default-deny allowlists using the four new dedicated wings; Mercator/vida denied; shared wing read-only for all profiles | APPROVED — 2027-01-01 |
+| OD-03 | How caller identity is enforced at the Gateway | Per-profile authenticated Gateway client identity/token with tool and wing allowlists; the shared `hermes-local-pilot` identity is not sufficient | APPROVED — 2027-01-01 |
+| OD-04 | Which owner repository owns the provider package and the final track ID/placement? | `ax-mempalace`; `T-MEMPALACE-800` at `trax/T-MEMPALACE-800/` | APPROVED — 2027-01-01 |
+| OD-05 | Is automatic capture allowed after the read-only phase? | Only explicitly approved memory events, never raw turns; write phase is a separate owner decision (G3) | APPROVED — 2027-01-01 |
+| OD-06 | Should the default profile receive a Gateway route before provider rollout? | Yes; prerequisite for default-profile integration, tracked as TN-MEMPALACE-800-002 | APPROVED — 2027-01-01 |
+| OD-07 | Is PostgreSQL/pgvector (or AGE) storage work in scope for this track? | No; storage evaluation stays in a separate storage track | APPROVED — 2027-01-01 |
+| OD-08 | Which external inference providers are approved to receive recalled memory? | OpenAI and Anthropic only; absent approval, recall is disabled for that model (MP-RECALL-007) | APPROVED — 2027-01-01 |
 
 ## 13. Traceability
 

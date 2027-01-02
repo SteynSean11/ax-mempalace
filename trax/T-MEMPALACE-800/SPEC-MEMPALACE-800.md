@@ -1,14 +1,21 @@
 # SPEC-MEMPALACE-800 — MemPalace Memory Provider and Hardening Contract
 
-**Track:** `T-MEMPALACE-800` (proposed)  
-**Status:** Proposed — owner ratification required before this document has normative force  
+**Track:** `T-MEMPALACE-800`
+
+**Status:** Proposed for G0 owner review. No execution authority (SPEC §1).
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companions:** `PRD-MEMPALACE-800.md`, `TEK-MEMPALACE-800.md`
 
 ## 1. Status and interpretation
 
-This is a proposed contract. Until the owner admits the track and ratifies the three documents, it is guidance only and conveys no authority to install, configure, publish or enable anything.
+This is a proposal for owner ratification, not a record of acceptance. The signed design choices are inputs, not sign-off on this revision. The ledger and both indexes remain proposed, with no approval entry or task transition in this change.
+
+1. After the required reviews on the exact draft head, Sean Steyn may personally ratify the PRD, TEK, SPEC and TNP by a decision on the contract PR identifying the head, base, tracked manifest and scope. Any change to the reviewed pair requires fresh checks and a new decision.
+2. The reviewed contract must land through a governed merge. A merge alone is not ratification. Verify the owner comment, its timing before readiness, the landed revision and the manifest against that decision.
+3. Only then may a separate, owner-authorised ledger change cite the verified decision and reconcile `metadata.json` and both indexes to `contract-accepted` under TN-001.2. The track stays proposed and non-executable until that reconciliation lands.
+
+Contract acceptance defines scope through the `tyr` read-only pilot (TN-001 through TN-005). It neither closes tasks nor grants execution, waives prior deviations, approves a live change or accepts G1–G4 evidence. Storage (G5) is separate. The original baseline is historical.
 
 In this document:
 
@@ -16,7 +23,7 @@ In this document:
 - **SHOULD** = expected unless an approved deviation is recorded.
 - **MAY** = optional.
 - **Owner** = Sean Steyn.
-- **Provider** = the proposed Hermes external memory provider `apexsigma-mempalace` (working identifier).
+- **Provider** = the Hermes external memory provider `apexsigma-mempalace`.
 - **Gateway** = the ApexSigma Gateway MCP endpoint `127.0.0.1:8787/mcp`.
 - **Hub** = `apexsigma-mempalace-hub.service` at `127.0.0.1:8771/mcp`.
 - **Profile** = a Hermes profile (`default`, `tyr`, `erotes-wolf`; Mercator is out of scope).
@@ -29,7 +36,7 @@ If the baseline is false at implementation time, implementation MUST stop at the
 
 Adjacent track `T-MEMPALACE-700` owns persistent backend and hook transport. This contract is provider-side only; do not turn backend provisioning or storage migration into tasks here.
 
-`T-MEM-800` in `ax-trax` defines a separate Gateway/Omega central-memory contract. This provider-side contract must not be represented as replacing it; owner reconciliation is required before implementation.
+`T-MEM-800` is a separate reference for namespace and replay semantics, not a second live writer ([Owner Decision Record 001](evidence/OWNER-DECISION-RECORD-001.md) §3.2).
 
 In scope:
 
@@ -48,7 +55,7 @@ Out of scope:
 - Lifting Erotes-Wolf's emergency stop; admitting Mercator/vida.
 - Enabling `compression.checkpoint_required`.
 
-## 3. Verified baseline
+## 3. Original verified baseline (2027-01-01)
 
 The contract references these observations; they are evidence, not assumptions to repeat blindly:
 
@@ -119,9 +126,9 @@ The contract references these observations; they are evidence, not assumptions t
 ### 4.6 Configuration and lifecycle
 
 - **MP-CONFIG-001:** The provider MUST accept per-profile settings for writable wing, allowed read wings, `write_mode`, retrieval limits, timeout, destination-model policy and scope exclusions. Unknown or invalid scope values MUST fail closed.
-- **MP-CONFIG-002:** The working identifier `apexsigma-mempalace` and proposed wing names (`hermes-memory-default`, `hermes-memory-tyr`, `hermes-memory-erotes-wolf`, `hermes-memory-shared`) require owner confirmation before use. Until confirmed, they MUST be treated as proposed names, not populated memory.
+- **MP-CONFIG-002:** The provider ID and dedicated wings are those in Owner Decision Record 001 §§2–4. Name approval MUST NOT be treated as permission to populate wings or enable profiles.
 - **MP-CONFIG-003:** Configuration readback MUST be verified with Hermes' supported status command before a profile is considered active. A config file's presence alone is not sufficient evidence.
-- **MP-CONFIG-004:** The default profile MUST NOT be activated until its Gateway MCP route and profile identity are verified; its current lack of an MCP route is a known gap.
+- **MP-CONFIG-004:** The default profile MUST NOT be activated until its Gateway MCP route and profile identity are verified; the original baseline alone is not proof of current route health.
 - **MP-CONFIG-005:** Disabling the provider MUST leave native memory and explicit MCP tools usable. Re-enabling MUST NOT require recreating the Hub or restoring from a provider-specific backup.
 
 ### 4.7 Failure, audit and observability
@@ -216,7 +223,7 @@ The adapter may consume only the result rows needed for the context budget. It M
 
 The adapter MUST consume per-item `added`, `duplicates` and `errors` from the Hub result and reconcile them as specified in §4.5. The exact item fields are subject to the installed Hub schema and must be verified before implementation; no write path is authorised merely by this illustrative payload.
 
-## 6. Proposed configuration schema
+## 6. Configuration schema
 
 The final schema must be validated against the installed Hermes version. The working shape is:
 
@@ -235,7 +242,8 @@ plugins:
         allowed_read_wings:
           - hermes-memory-tyr
           - hermes-memory-shared
-        write_mode: off
+        gateway_server: apexsigma-gateway-memory
+        write_mode: 'off'
         prefetch:
           max_results: 3
           max_chars: 1500
@@ -245,6 +253,8 @@ plugins:
 ```
 
 Validation rules:
+
+- `gateway_server` selects a configured Gateway entry. For the `tyr` pilot use `apexsigma-gateway-memory` with the dedicated `hermes_memory_tyr` identity; no fallback to a shared credential. The alias name alone does not prove identity.
 
 - `write_mode` accepts only approved enum values; `off` is the only permitted pilot value.
 - `allowed_read_wings` MUST be non-empty, exact names, no wildcard, no duplicates, no excluded domain.
@@ -304,18 +314,11 @@ Each test below must produce an evidence record in the admitted track's evidence
 - **G4 — Fleet rollout:** one profile at a time; rollback (`AT-12`) rehearsed; monitor for 7 days.
 - **G5 — Storage track:** separate decision after MemPalace backend evaluation; no coupling to this track.
 
-## 10. Required owner decisions
+## 10. Owner decisions and destinations
 
-The track is blocked at G0 until the owner records:
+[Owner Decision Record 001](evidence/OWNER-DECISION-RECORD-001.md) §§2–5 governs OD-01 through OD-08; PRD §12 lists each decision. The record is not itself the sign-off required by §1.
 
-1. `OD-01` pilot profile — recommendation `tyr`.
-2. `OD-02` final wing names and shared read scope.
-3. `OD-03` caller-identity enforcement method.
-4. `OD-04` owner repository and final track ID.
-5. `OD-05` whether/which memory events may be captured later.
-6. `OD-06` default-profile Gateway route task and owner.
-7. `OD-07` confirmation that storage/AGE migration is out of scope.
-8. `OD-08` approved external inference providers that may receive recalled memory.
+OD-08 permits only verified OpenAI and Anthropic destinations. The Claude subscription SDK counts as Anthropic only for provider `claude-subscription-directsdk-experimental`, base `process://claude-subscription-directsdk-experimental` and the Claude model family. An unverified route receives no recall. Neither a model name alone nor a generic process URL proves approval.
 
 ## 11. Traceability
 

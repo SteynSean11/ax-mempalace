@@ -6,8 +6,8 @@ Record the owner decisions needed before any implementation: final track/provide
 
 ## 2. Prerequisites
 
-- The proposed Trinity is reviewed through Trax.
-- The owner has not yet approved implementation, configuration or production changes.
+- Review the Trinity through Trax under SPEC §1.
+- This task records scope only. Execution, configuration and production changes require separate authority.
 
 ## 3. Implementation Boundaries
 
@@ -18,11 +18,11 @@ Record the owner decisions needed before any implementation: final track/provide
 ## 4. Required Proof
 
 - Dated owner decision record covering OD-01 to OD-08 and the final track/provider identifiers.
-- Explicit list of excluded domains and proposed new wing names.
+- Explicit list of excluded domains and dedicated wing names.
 
 ## 5. Dynamic Context Pruning (DCP)
 
-- **Load**: this TN, PRD section 12, SPEC section 10 and the proposal metadata.
+- **Load**: this TN, PRD section 12, SPEC section 10 and the track metadata.
 - **Keep**: owner decisions, scope exclusions, identity method and capture policy.
 - **Prune**: implementation details, runtime probes and unrelated architecture.
 - **Exit With**: decision record, unresolved blockers and the approved next task.
