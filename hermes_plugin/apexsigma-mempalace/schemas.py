@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import Any
@@ -22,6 +23,11 @@ APPROVED_WINGS = (
 DIRECT_ROUTES = {
     "anthropic": (("https://api.anthropic.com", "https://api.anthropic.com/v1"), ("claude",)),
     "openai": (("https://api.openai.com/v1",), ("gpt", "o1", "o3", "o4", "chatgpt")),
+    # Owner-approved Anthropic subscription SDK route (OD-08).
+    "claude-subscription-directsdk-experimental": (
+        ("process://claude-subscription-directsdk-experimental",),
+        ("claude",),
+    ),
 }
 
 MAX_RESULTS_CAP = 3
@@ -49,6 +55,7 @@ class Settings:
     timeout_ms: int
     allowed_models: tuple[str, ...]
     write_queue_max: int = DEFAULT_WRITE_QUEUE_MAX
+    gateway_server: str = GATEWAY_SERVER_ID
 
 
 def _is_int(value: Any) -> bool:
@@ -136,6 +143,10 @@ def parse_settings(raw: Any) -> Settings:
         raise SettingsError("allowed_models must be a list of non-empty model patterns")
     allowed_models = tuple(m.strip() for m in models_raw)
 
+    gateway_server = raw.get("gateway_server", GATEWAY_SERVER_ID)
+    if not isinstance(gateway_server, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", gateway_server):
+        raise SettingsError("gateway_server must be a plain identifier (letters, digits, _ or -)")
+
     write_queue = raw.get("write_queue", {})
     if write_queue is None:
         write_queue = {}
@@ -159,6 +170,7 @@ def parse_settings(raw: Any) -> Settings:
         timeout_ms=timeout_ms,
         allowed_models=allowed_models,
         write_queue_max=write_queue_max,
+        gateway_server=gateway_server,
     )
 
 
