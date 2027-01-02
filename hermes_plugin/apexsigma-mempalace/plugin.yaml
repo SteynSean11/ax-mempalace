@@ -1,0 +1,13 @@
+name: apexsigma-mempalace
+label: ApexSigma MemPalace (read-only default; explicit approved-event writes)
+kind: standalone
+provides_middleware: [llm_request]
+version: 0.2.0
+description: >
+  Hermes memory provider for MemPalace through the ApexSigma Gateway serve
+  dispatcher. Scoped default-deny recall with a context budget; write_mode off
+  exposes no write tools or lifecycle writes. The approved_events mode accepts
+  only explicit approved events through scope-safe add/readback/delete calls;
+  no direct Hub/Chroma/PostgreSQL access and no raw turn capture.
+author: ApexSigma
+license: MIT

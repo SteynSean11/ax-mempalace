@@ -150,7 +150,8 @@ The implementation MUST match the installed Hermes `MemoryProvider` contract for
 |---|---|
 | `initialize` | Capture profile/hermes context without process-global mutable state; reject missing/invalid scope |
 | `is_available` | Reflect provider availability/config validity without performing a write |
-| `prefetch` | Return scoped, budgeted context or empty string; fail open |
+| `prefetch` | Prepare the scrubbed query; return empty text so history and retries cannot inherit excerpts |
+| `llm_request` | Check the resolved provider, direct HTTPS endpoint, session, turn, model and text before lookup or cache use. Only narrow with `allowed_models`; omit recall on any ambiguity. Modify a request copy only. |
 | `queue_prefetch` | Preserve profile context; bounded and cancellable; no cross-profile cache |
 | `sync_turn` | No-op in `write_mode: off`; later call only through approved capture path |
 | `on_session_end` | MUST remain a no-op in every mode, including approved persistence. |
