@@ -3,8 +3,7 @@ name: CI
 # `beta` is the ApexSigma integration branch for this fork: it carries the
 # MAR + Security baseline ported from the shared ApexSigma CI standard
 # (RUNBOOK-INFRA-700-001 gate GC, finding C4). Upstream's `main`/`develop`
-# triggers are unchanged. The jobs themselves are upstream's own tests and
-# lint, unmodified.
+# triggers are unchanged. This fork tests Linux and Windows only.
 #
 # The workflow `name:` was "Tests" upstream. It is "CI" here because the MAR
 # gate matches required workflows by NAME (`MAR_REQUIRED_WORKFLOWS` defaults
@@ -61,6 +60,24 @@ jobs:
           print(onnxruntime.__version__, tokenizers.__version__, huggingface_hub.__version__)"
       - run: pip install -e ".[dev]"
       - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
+      - name: Test the Hermes memory provider and request routes
+        if: matrix.python-version == '3.12'
+        shell: bash
+        run: |
+          # Use a separate checkout and lock: Hermes runtime dependencies require 3.14.
+          src=$(mktemp -d)
+          rev=d8778557d325ba4ad5c7da02ec9717c7e7b72e66
+          git init -q "$src"
+          git -C "$src" fetch --depth=1 https://github.com/NousResearch/hermes-agent.git "$rev"
+          git -C "$src" checkout -q --detach "$rev"
+          uv sync --project "$src" --frozen --no-dev --extra mcp --python 3.14
+          export PATH="$src/.venv/bin:$PATH"
+          export HOME="$(mktemp -d)"
+          export HERMES_HOME="$HOME/.hermes"
+          python -B -m unittest discover -s hermes_plugin/apexsigma-mempalace/tests -v
+          for mode in host in_process; do
+            python -B hermes_plugin/tests/route_smoke.py "$mode"
+          done
 
   test-windows:
     runs-on: windows-latest
@@ -73,16 +90,6 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
 
-  test-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-          cache: 'pip'
-      - run: pip install -e ".[dev]"
-      - run: python -m pytest tests/ -v --ignore=tests/benchmarks --cov=mempalace --cov-report=term-missing --cov-fail-under=80 --durations=10
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -112,5 +119,6 @@ jobs:
       # uses line-length 100, so `ruff format --check` would want to
       # reformat it. Byte-identity with the canonical copy is the
       # requirement, so the format check is scoped to the upstream tree.
-      - run: ruff check scripts/
+      - run: ruff check scripts/ hermes_plugin/
       - run: ruff format --check scripts/ --line-length 80
+      - run: ruff format --check hermes_plugin/

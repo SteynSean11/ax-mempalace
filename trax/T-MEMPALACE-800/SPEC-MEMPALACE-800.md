@@ -154,7 +154,7 @@ The implementation MUST match the installed Hermes `MemoryProvider` contract for
 | `llm_request` | Check the resolved provider, direct HTTPS endpoint, session, turn, model and text before lookup or cache use. Only narrow with `allowed_models`; omit recall on any ambiguity. Modify a request copy only. |
 | `queue_prefetch` | Preserve profile context; bounded and cancellable; no cross-profile cache |
 | `sync_turn` | No-op in `write_mode: off`; later call only through approved capture path |
-| `on_session_end` | No-op unless a later approved mode explicitly enables it |
+| `on_session_end` | MUST remain a no-op in every mode, including approved persistence. |
 | `on_pre_compress` | No durable claim unless separately approved v2 |
 | `on_memory_write` | No recursive mirror in pilot; later only approved |
 | `get_tool_schemas` | Return no write tools in read-only mode; read tools only if approved |
