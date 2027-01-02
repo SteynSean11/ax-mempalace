@@ -77,6 +77,7 @@ jobs:
           python -B -m unittest discover -s hermes_plugin/apexsigma-mempalace/tests -v
           for mode in host in_process; do
             python -B hermes_plugin/tests/route_smoke.py "$mode"
+            python -B hermes_plugin/tests/tn005_pilot.py "$mode"
           done
 
   test-windows:
