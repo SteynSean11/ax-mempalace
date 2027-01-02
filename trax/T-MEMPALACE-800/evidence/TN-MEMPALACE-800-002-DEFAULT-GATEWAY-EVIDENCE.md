@@ -10,7 +10,7 @@
 - Owner instruction: proceed with `TN-MEMPALACE-800-002` (2027-01-01).
 - Scope: default Hermes profile only; add the ApexSigma Gateway MCP route using the existing rotating secret command.
 - No memory provider activation; no model changes; no credential values copied, printed or embedded; no other profile or service changed.
-- Dependency note: `TN-MEMPALACE-800-001` remains an unsigned owner-decision draft; this task records the owner's direct instruction to proceed and does not record final G0 sign-off.
+- At the time of this prerequisite test, the TN-001 decision record was an unsigned draft. The [signed OD-01–OD-08 record](OWNER-DECISION-RECORD-001.md) now accompanies this evidence. This route test is not contract ratification, provider activation or G2 acceptance.
 
 ## 2. Pre-change state
 
