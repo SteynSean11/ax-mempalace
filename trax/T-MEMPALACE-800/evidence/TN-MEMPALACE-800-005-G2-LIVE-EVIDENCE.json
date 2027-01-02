@@ -1,0 +1,80 @@
+{
+  "date_utc": "2027-01-02",
+  "denied_listing_and_mutation": {
+    "list_mcp_servers": {
+      "detail": "tool_error:{'content': [{'text': \"Error calling tool 'list_mcp_servers': Access denied\", 'type': 'text'}], 'isError': True}",
+      "error": "RuntimeError"
+    },
+    "serve": {
+      "outer_success": false,
+      "text": "{\"error\": \"Access denied\", \"success\": false, \"tool_name\": \"mempalace_add_drawer\"}"
+    }
+  },
+  "direct_memory_scope": {
+    "hermes-memory-default": {
+      "marker_present": false,
+      "server": null,
+      "success": false,
+      "tool_name": "mempalace_search"
+    },
+    "hermes-memory-shared": {
+      "marker_present": true,
+      "server": "apexsigma_mempalace_hub",
+      "success": true,
+      "tool_name": "mempalace_search"
+    },
+    "hermes-memory-tyr": {
+      "marker_present": true,
+      "server": "apexsigma_mempalace_hub",
+      "success": true,
+      "tool_name": "mempalace_search"
+    }
+  },
+  "g2_checks": {
+    "AT-01_provider_available": true,
+    "AT-02_serve_route_used": true,
+    "AT-04_own_and_shared_present_peer_absent": true,
+    "AT-05_budget": true,
+    "AT-06_same_session_cache": true,
+    "AT-07_read_only_no_tools": true,
+    "AT-13_privacy": true,
+    "listing_denied": true,
+    "mutation_denied": true,
+    "peer_denied_direct": true
+  },
+  "gateway_revision": "0618798",
+  "profile": "tyr",
+  "provider_all_tool_names_method": false,
+  "provider_available": true,
+  "provider_branch_note": "ax-mempalace beta after #19 and #21",
+  "provider_reason": "",
+  "provider_revision": "508f6a3fb0ff4e7da95f09edf0fd78f8393460d7",
+  "provider_tool_schemas": [],
+  "recall": {
+    "budget_chars_within_1500": true,
+    "budget_max_three_markers": true,
+    "memory_token_present_in_payload": false,
+    "new_session_triggers_call": true,
+    "own_marker_present": true,
+    "payload_chars": 565,
+    "peer_marker_present": false,
+    "prefetch_nonempty": false,
+    "same_session_cache_no_extra_call": true,
+    "shared_marker_present": true,
+    "stats_after_first": {
+      "recalls": 1
+    },
+    "stats_after_new_session": {
+      "cache_hits": 1,
+      "recalls": 2
+    },
+    "stats_after_same_session_repeat": {
+      "cache_hits": 1,
+      "recalls": 1
+    }
+  },
+  "stats_after_introspection": {
+    "cache_hits": 1,
+    "recalls": 2
+  }
+}
