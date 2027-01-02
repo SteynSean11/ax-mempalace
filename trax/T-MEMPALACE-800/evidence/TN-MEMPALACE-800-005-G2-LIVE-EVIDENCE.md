@@ -48,6 +48,7 @@ Markers were created through the existing shared pilot Gateway identity, outside
 | AT-07 read-only | PASS | Provider `get_tool_schemas() == []`; no write tools exposed; `write_mode: off`; provider write hooks remain inert. |
 | AT-08 outage | PASS | Pilot-only stop of Gateway: provider returned empty recall (payload `108` chars, no markers), `errors: 1`, `error_transport: 1`; Gateway restarted and became `active`. |
 | AT-13 privacy | PASS | Denied peer marker absent from returned context; dedicated memory token not present in payload; no secret value recorded in evidence. |
+| Rejected listing / mutation | PASS | Direct `hermes_memory_tyr` listing of MCP servers returned `Access denied`; attempted `serve` → `mempalace_add_drawer` returned `{"error":"Access denied","success":false}`; no marker write occurred. |
 | Model route proof | PASS | Owner-allowlisted `claude-subscription-directsdk-experimental` route accepts the `claude-opus-5-6[1m]` family; unapproved routes remain denied by the existing allowlist tests. |
 
 ## 5. Commands / artifacts
@@ -55,6 +56,7 @@ Markers were created through the existing shared pilot Gateway identity, outside
 - Provider tests: `env -i .../env314/bin/python -B -m unittest discover -s hermes_plugin/apexsigma-mempalace/tests` → `Ran 92 tests ... OK`.
 - Live evidence JSON: `/srv/apexsigma/sean/.hermes/profiles/tyr/cache/scratch/g2-live-evidence-20270102.json` (redacted; no token values).
 - Outage evidence: `/srv/apexsigma/sean/.hermes/profiles/tyr/cache/scratch/g2-outage-evidence-20270102.json`.
+- Denial evidence: `TN-MEMPALACE-800-005-G2-DENIAL-EVIDENCE.json`.
 - Gateway config backup before G2: `/srv/apexsigma/sean/.local/state/apexsigma-gateway-clients-before-g2.yml` (mode `0600`).
 - `tyr` config backups: `/srv/apexsigma/sean/.hermes/backups/T-MEMPALACE-800-tyr-config-before-g2.yaml` and `...-before-provider.yaml`.
 

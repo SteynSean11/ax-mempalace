@@ -1,5 +1,15 @@
 {
   "date_utc": "2027-01-02",
+  "denied_listing_and_mutation": {
+    "list_mcp_servers": {
+      "detail": "tool_error:{'content': [{'text': \"Error calling tool 'list_mcp_servers': Access denied\", 'type': 'text'}], 'isError': True}",
+      "error": "RuntimeError"
+    },
+    "serve": {
+      "outer_success": false,
+      "text": "{\"error\": \"Access denied\", \"success\": false, \"tool_name\": \"mempalace_add_drawer\"}"
+    }
+  },
   "direct_memory_scope": {
     "hermes-memory-default": {
       "marker_present": false,
@@ -28,6 +38,8 @@
     "AT-06_same_session_cache": true,
     "AT-07_read_only_no_tools": true,
     "AT-13_privacy": true,
+    "listing_denied": true,
+    "mutation_denied": true,
     "peer_denied_direct": true
   },
   "gateway_revision": "0618798",

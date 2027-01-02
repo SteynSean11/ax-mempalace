@@ -1,0 +1,10 @@
+{
+  "list_mcp_servers": {
+    "detail": "tool_error:{'content': [{'text': \"Error calling tool 'list_mcp_servers': Access denied\", 'type': 'text'}], 'isError': True}",
+    "error": "RuntimeError"
+  },
+  "serve": {
+    "outer_success": false,
+    "text": "{\"error\": \"Access denied\", \"success\": false, \"tool_name\": \"mempalace_add_drawer\"}"
+  }
+}
