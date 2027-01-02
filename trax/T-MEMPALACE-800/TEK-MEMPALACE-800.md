@@ -1,7 +1,7 @@
 # TEK-MEMPALACE-800 — MemPalace Provider Technical Design
 
-**Track:** `T-MEMPALACE-800` (proposed)  
-**Status:** Proposed — owner review required  
+**Track:** `T-MEMPALACE-800` (owner-ratified 2027-01-02)
+**Status:** Approved — owner-ratified 2027-01-02
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companion documents:** `PRD-MEMPALACE-800.md`, `SPEC-MEMPALACE-800.md`
@@ -12,7 +12,7 @@ This track is adjacent to `T-MEMPALACE-700` (persistent backend and hook transpo
 
 `T-MEM-800` in `ax-trax` is a separate central-memory Gateway/Omega contract. This design is MemPalace-provider-side and must be reconciled with that contract before implementation; do not assume this route replaces it.
 
-This design describes a Hermes memory-provider plugin that gives approved profiles scoped automatic recall and, later, verified selective persistence through the existing MemPalace Hub. It does not change the Hub, storage backend or Hermes core. The sole Gateway exception is the isolated TN-004 access-policy candidate in AD-05; this does not authorise a live change.
+This design describes a Hermes memory-provider plugin that gives approved profiles scoped automatic recall and, later, verified selective persistence through the existing MemPalace Hub. It does not change the Hub, storage backend or Hermes core. The sole Gateway exception is the isolated TN-004 access-policy candidate in AD-05; the owner ratified implementation on 2027-01-02, and live G2 scope remains read-only.
 
 Fixed constraints:
 

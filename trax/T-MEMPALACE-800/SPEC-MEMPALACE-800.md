@@ -1,14 +1,14 @@
 # SPEC-MEMPALACE-800 — MemPalace Memory Provider and Hardening Contract
 
-**Track:** `T-MEMPALACE-800` (proposed)  
-**Status:** Proposed — owner ratification required before this document has normative force  
+**Track:** `T-MEMPALACE-800` (owner-ratified 2027-01-02)
+**Status:** Approved — owner-ratified 2027-01-02
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companions:** `PRD-MEMPALACE-800.md`, `TEK-MEMPALACE-800.md`
 
 ## 1. Status and interpretation
 
-This is a proposed contract. Until the owner admits the track and ratifies the three documents, it is guidance only and conveys no authority to install, configure, publish or enable anything.
+This is an owner-ratified contract (2027-01-02). It authorises implementation through the G2 read-only pilot only; G3 persistence and G4 rollout require separate owner approval.
 
 In this document:
 
