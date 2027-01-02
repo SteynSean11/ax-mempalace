@@ -91,7 +91,7 @@ Relevant reference hooks:
 | `prefetch(query, session_id)` | Return scoped context before inference, within budget |
 | `queue_prefetch(query, session_id)` | Optional background pre-warm; preserve profile context; bounded timeout |
 | `sync_turn(...)` | Disabled in pilot; later only approved capture mode |
-| `on_session_end(...)` | Optional concise summary/diary event; not approved in pilot |
+| `on_session_end(...)` | No-op in every mode. Never persist a session summary or diary entry from this hook. |
 | `on_pre_compress(...)` | Not claimed as a durable checkpoint until implemented and tested |
 | `on_memory_write(...)` | Disabled by default; avoid recursive mirroring |
 | `get_tool_schemas()` / tool calls | No provider write tool in read-only mode |
