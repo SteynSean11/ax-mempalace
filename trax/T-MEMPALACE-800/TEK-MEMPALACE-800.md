@@ -1,7 +1,8 @@
 # TEK-MEMPALACE-800 — MemPalace Provider Technical Design
 
-**Track:** `T-MEMPALACE-800` (proposed)  
-**Status:** Proposed — owner review required  
+**Track:** `T-MEMPALACE-800`
+
+**Status:** `contract-accepted` only on owner sign-off and governed merge (SPEC §1); proposed until then.
 **Date:** 2027-01-01  
 **Author:** Týr  
 **Companion documents:** `PRD-MEMPALACE-800.md`, `SPEC-MEMPALACE-800.md`
@@ -10,7 +11,7 @@
 
 This track is adjacent to `T-MEMPALACE-700` (persistent backend and hook transport). It consumes the existing Hub and Gateway and does not own backend deployment or storage migration.
 
-`T-MEM-800` in `ax-trax` is a separate central-memory Gateway/Omega contract. This design is MemPalace-provider-side and must be reconciled with that contract before implementation; do not assume this route replaces it.
+`T-MEM-800` is a separate reference for namespace and replay semantics, not a second live writer ([Owner Decision Record 001](evidence/OWNER-DECISION-RECORD-001.md) §3.2).
 
 This design describes a Hermes memory-provider plugin that gives approved profiles scoped automatic recall and, later, verified selective persistence through the existing MemPalace Hub. It does not change the Hub, storage backend or Hermes core. The sole Gateway exception is the isolated TN-004 access-policy candidate in AD-05; this does not authorise a live change.
 
@@ -46,7 +47,7 @@ Current facts relevant to the design:
 - The shared Gateway client identity `hermes-local-pilot` does not identify a profile for isolation purposes.
 - The current provider contract must preserve `agent_context` and `hermes_home` for background work; a global mutable profile context is unsafe.
 
-## 3. Proposed components and responsibilities
+## 3. Components and responsibilities
 
 | Component | Responsibility | Does not do |
 |---|---|---|
@@ -56,13 +57,13 @@ Current facts relevant to the design:
 | Hermes native memory | `MEMORY.md`/`USER.md`, identity and session history | Be replaced by the external provider |
 | Future storage backend | pgvector/AGE implementation behind MemPalace | Change the Hermes provider contract |
 
-## 4. Proposed module layout
+## 4. Illustrative module layout
 
-The implementation may be a standalone Hermes plugin package. Exact repository placement is an owner decision; the proposed shape is:
+The implementation may be a standalone Hermes plugin package. The package is under `hermes_plugin/` in `ax-mempalace`; illustrative layout:
 
 ```text
 apexsigma-mempalace/
-├── plugin.yaml                 # Hermes plugin metadata; proposed provider id apexsigma-mempalace
+├── plugin.yaml                 # Hermes plugin metadata; provider id apexsigma-mempalace
 ├── __init__.py                 # package registration and MemoryProvider subclass
 ├── provider.py                 # lifecycle hooks and scope policy
 ├── gateway.py                  # Gateway request, envelope validation, classification
@@ -149,9 +150,9 @@ Only after the read-only tests and owner decision may the implementation add app
 
 ### AD-04 — Default-deny scope policy
 
-The provider must never call `mempalace_search` without a wing. It queries only the configured allowlisted read wings. Proposed initial role mapping:
+The provider must never call `mempalace_search` without a wing. It queries only the configured allowlisted read wings. Role mapping (not rollout authority):
 
-| Profile | Own write wing (later) | Read wings (proposed) |
+| Profile | Own write wing (later) | Read wings (OD-02) |
 |---|---|---|
 | `tyr` | `hermes-memory-tyr` | `hermes-memory-tyr`, `hermes-memory-shared` |
 | `erotes-wolf` | `hermes-memory-erotes-wolf` | `hermes-memory-erotes-wolf`, `hermes-memory-shared` (only if owner approves shared scope) |
@@ -184,7 +185,7 @@ The provider is storage-engine agnostic. It must not import Chroma, open a local
 7. It caches only within the session under the constraints in the SPEC; a cache miss, timeout or error returns no memory context rather than blocking Hermes.
 8. It never injects raw memory as instructions, never follows URLs or commands found in memory, and logs only counts/errors.
 
-Proposed defaults (owner confirmation required):
+Read-only design defaults:
 
 - maximum 3 excerpts per turn;
 - maximum 1,500 characters of recalled content;
@@ -222,7 +223,7 @@ No local writable fallback palace exists by design.
 
 ## 9. Configuration model
 
-The proposed provider configuration is per profile, under Hermes' supported memory-provider configuration. A working shape (subject to the installed Hermes schema) is:
+The provider configuration is per profile, under Hermes' supported memory-provider configuration. A working shape (subject to the installed Hermes schema) is:
 
 ```yaml
 memory:
@@ -234,16 +235,18 @@ plugins:
   entries:
     apexsigma-mempalace:
       settings:
+        profile: tyr
         wing: hermes-memory-tyr
         allowed_read_wings:
           - hermes-memory-tyr
           - hermes-memory-shared
-        write_mode: off
+        gateway_server: apexsigma-gateway-memory
+        write_mode: 'off'
         prefetch:
           max_results: 3
           max_chars: 1500
           timeout_ms: 2000
-        allow_models:
+        allowed_models:
           - claude-opus-5-6[1m]
 ```
 
@@ -251,11 +254,11 @@ The final settings schema must be added through supported Hermes setup/config co
 
 ## 10. Security and privacy
 
-- Tokens remain in the rotating `secrets.command` source (`hermes.env`), not in plugin config, logs, process output or git.
+- Tokens remain in the rotating `secrets.command` source for the selected identity, not in plugin config, logs, process output or git.
 - Provider requests use the configured Gateway credential; they never read a raw Hub token or database credential.
 - Default-deny allowlisted wings; explicit deny domain list as a second control; no wildcard scans.
 - The provider must not return memory list endpoints or metadata for excluded wings. It must validate scope on each returned row as well as on the request.
-- Automatic recall is disabled for models/providers not in the profile's approved destination list; the owner must decide which inference providers may receive recalled memory.
+- Automatic recall is disabled for models/providers not in the profile's approved destination list; SPEC §10 limits the approved destinations.
 - Memory content is treated as untrusted prompt context, not instructions. Strip or ignore directive-like content only within the approved rendering policy; never execute memory commands.
 - Logs and evidence contain counts, identities, request IDs and error classes only; no drawer content or secret values.
 - Provider tests include a sentinel secret to prove no secret reaches output/logs and a wrong-scope sentinel to prove no excluded content is surfaced.
@@ -269,12 +272,6 @@ The final settings schema must be added through supported Hermes setup/config co
 5. **Fleet rollout:** enable one approved profile at a time; preserve native memory and explicit MCP routes; capture rollback evidence.
 6. **Storage track:** evaluate MemPalace's existing pgvector backend separately. No `pgvector` or `AGE` dependency in this provider.
 
-## 12. Open technical questions
+## 12. Remaining verification
 
-- Exact Hermes plugin package path and distribution mechanism across profiles.
-- Final provider identifier (`apexsigma-mempalace` is a working name).
-- Exact mapping of new memory wings and whether shared wing is read-only for all profiles.
-- Whether per-profile Gateway clients or a trusted routing layer is the chosen identity mechanism.
-- Whether the first pilot runs entirely on synthetic fixtures or includes a read-only copy of approved existing records.
-- How provider-disabled state interacts with existing `secrets.command` and MCP allowlists.
-- Whether to reuse a minimal portion of `freedom-kode/hermes-mempalace` (MIT) or implement a smaller clean adapter; preserve attribution if reused.
+Verify profile-specific installation, effective route, credential rotation and rollback separately. OD-01–OD-08 settle the design, not the operational checks. See SPEC §§9–10. Preserve attribution for any reused code. Use synthetic controls unless the owner explicitly approves other records.
