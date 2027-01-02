@@ -22,7 +22,6 @@ from agent.memory_provider import (
 from .gateway import GatewayClient, GatewayError, McpHttpTransport
 from .schemas import (
     DEFAULT_CACHE_TTL_S,
-    GATEWAY_SERVER_ID,
     PROVIDER_ID,
     Settings,
     SettingsError,
@@ -912,13 +911,14 @@ class Provider(MemoryProvider):
             if self._transport_override is not None:
                 transport = self._transport_override
             else:
-                raw_server = _nested(config, ("mcp_servers", GATEWAY_SERVER_ID))
+                gateway_server = settings.gateway_server
+                raw_server = _nested(config, ("mcp_servers", gateway_server))
                 if (
                     not isinstance(raw_server, dict)
                     or not isinstance(raw_server.get("url"), str)
                     or not raw_server["url"]
                 ):
-                    raise SettingsError("mcp_servers.apexsigma-gateway.url is not configured")
+                    raise SettingsError(f"mcp_servers.{gateway_server}.url is not configured")
                 # The merged config keeps ${VAR} templates. Resolve them through
                 # Hermes' own MCP interpolation (profile secret scope), then fail
                 # closed if anything is still unresolved rather than sending a
@@ -939,7 +939,7 @@ class Provider(MemoryProvider):
                             profile_home=self._hermes_home,
                         )
                     server = _require_rendered_remote(
-                        GATEWAY_SERVER_ID, _interpolate_env_vars(raw_server)
+                        gateway_server, _interpolate_env_vars(raw_server)
                     )
                 finally:
                     if scope_token is not None:
@@ -949,13 +949,13 @@ class Provider(MemoryProvider):
                     or not isinstance(server.get("url"), str)
                     or not server["url"]
                 ):
-                    raise SettingsError("mcp_servers.apexsigma-gateway.url is not configured")
+                    raise SettingsError(f"mcp_servers.{gateway_server}.url is not configured")
                 url = server["url"]
                 if not url.startswith(("http://", "https://")):
-                    raise SettingsError("mcp_servers.apexsigma-gateway.url must be http(s)")
+                    raise SettingsError(f"mcp_servers.{gateway_server}.url must be http(s)")
                 headers = server.get("headers") or {}
                 if not isinstance(headers, dict):
-                    raise SettingsError("mcp_servers.apexsigma-gateway.headers must be a mapping")
+                    raise SettingsError(f"mcp_servers.{gateway_server}.headers must be a mapping")
                 transport = McpHttpTransport(url, {str(k): str(v) for k, v in headers.items()})
             self._settings = settings
             self._client = GatewayClient(transport)

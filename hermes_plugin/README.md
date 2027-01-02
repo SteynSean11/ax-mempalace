@@ -5,8 +5,9 @@ mode is read-only; it is not installed or activated by this change.
 
 ## What it does
 
-- Calls MemPalace **only** through the configured `mcp_servers.apexsigma-gateway`
-  MCP endpoint, using the Gateway `serve` tool with `mempalace_search`.
+- Calls MemPalace **only** through the configured `mcp_servers.<gateway_server>`
+  MCP endpoint (default server name `apexsigma-gateway`), using the Gateway `serve`
+  tool with `mempalace_search`.
 - Validates the Gateway envelope (`success`, `server == apexsigma_mempalace_hub`,
   `result.is_error`, `result.content[0].text` JSON with a `results` list).
 - Default-deny scope: every request carries an explicit wing from
@@ -70,6 +71,7 @@ plugins:
           - hermes-memory-tyr
           - hermes-memory-shared
         write_mode: off
+        gateway_server: apexsigma-gateway  # optional MCP server entry name (letters/digits/_/-)
         prefetch:
           max_results: 3
           max_chars: 1500
@@ -77,9 +79,11 @@ plugins:
         allowed_models: []           # optional restriction; never grants a route
 ```
 
-The Gateway URL and `Authorization` header come from the profile's existing
-`mcp_servers.apexsigma-gateway` entry after Hermes `${VAR}` expansion; credentials
-are never in plugin settings, logs or output.
+The Gateway URL and `Authorization` header come from the selected
+`mcp_servers.<gateway_server>` entry (default `apexsigma-gateway`) after Hermes
+`${VAR}` expansion; credentials are never in plugin settings, logs or output.
+`gateway_server` must be a non-empty plain identifier (letters, digits, `_`, `-`);
+anything else fails closed with a settings error.
 
 ## Tests
 
@@ -99,7 +103,8 @@ Neither test calls an inference service or the production Gateway. It needs the 
 
 Coverage: success, Gateway/MCP error, malformed envelope, 401/403, timeout,
 wrong-wing discard, scope validation, context budget, cache isolation, fail-open,
-config loading, the AT-07 no-write proof, and TN-006 approved-event receipts,
+config loading, the AT-07 no-write proof, G2 route allow/deny policy, configurable
+`gateway_server`, and TN-006 approved-event receipts,
 scope-safe duplicate control, retry/timeout reconciliation and bounded queue.
 
 ## Known gaps / risks
@@ -112,10 +117,12 @@ scope-safe duplicate control, retry/timeout reconciliation and bounded queue.
   empty text so Hermes cannot persist or replay private excerpts on a fallback.
   It holds a bounded scrubbed query and an exact content fingerprint in memory.
 - `llm_request` checks **each attempt before lookup or cache access**. Only direct
-  `openai` (`https://api.openai.com/v1`) and `anthropic` (`https://api.anthropic.com`
-  or its `/v1` root) routes with matching model families qualify. No aliases,
-  proxies, custom endpoints or Codex routes. Model patterns only narrow access.
-  Missing metadata or unavailable middleware means no automatic recall.
+  `openai` (`https://api.openai.com/v1`), `anthropic` (`https://api.anthropic.com`
+  or its `/v1` root), and the owner-approved Anthropic subscription SDK route
+  (OD-08: provider `claude-subscription-directsdk-experimental`, base URL
+  `process://claude-subscription-directsdk-experimental`, `claude` models) qualify.
+  No other aliases, proxies, custom endpoints or Codex routes. Model patterns only
+  narrow access. Missing metadata or unavailable middleware means no automatic recall.
 - Pilot scope: primary text turns only. A session, turn, model or last-user-text
   mismatch skips injection, including unsupported message shapes and tool follow-ups.
   The middleware edits a copy, not history. Its bounded worker can time out without
