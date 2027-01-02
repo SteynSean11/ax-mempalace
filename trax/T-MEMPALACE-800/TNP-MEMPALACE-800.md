@@ -53,7 +53,7 @@ Decimal IDs are checklist items under the linked TaskNotes. Use the parent ID in
 **[001 · Contract and scope](TN-MEMPALACE-800-001.md) — G0**
 
 - [ ] `TN-MEMPALACE-800-001.1` Separate the signed OD-01–OD-08 record from the #13 implementation and land it on `beta`. Verify the provider ID, wing names, exclusions, caller identities, capture limits and approved destinations against the Trinity.
-- [x] `TN-MEMPALACE-800-001.2` Obtain explicit owner ratification of the reviewed PRD, TEK and SPEC revision through Trax. Reconcile `metadata.json` and `index.md` with that decision; keep live approvals separate. — 2027-01-02 owner instruction; metadata.json/index.md approved; G2 evidence record.
+- [ ] `TN-MEMPALACE-800-001.2` Obtain explicit owner ratification of the reviewed PRD, TEK and SPEC revision through Trax. Reconcile `metadata.json` and `index.md` with that decision; keep live approvals separate.
 
 After 001, the default route, provider CI and Gateway preparation can proceed independently. All three must pass before 005.
 
@@ -73,16 +73,16 @@ After 001, the default route, provider CI and Gateway preparation can proceed in
 
 **[004 · Gateway isolation](TN-MEMPALACE-800-004.md) — owner-applied**
 
-- [x] `TN-MEMPALACE-800-004.1` Preserve the current Gateway revision and policy for rollback. Have the owner deploy [ax-gateway #111](https://github.com/SteynSean11/ax-gateway/pull/111) (`0618798`) or a reviewed successor. Verify the running process uses the scoped build before adding clients. — 2027-01-02; `evidence/TN-MEMPALACE-800-004-GATEWAY-ISOLATION-EVIDENCE.md`; old deployment and config backups retained.
-- [x] `TN-MEMPALACE-800-004.2` Provision `hermes_memory_tyr` through the approved rotation mechanism. Grant only `serve` and Hub search for `hermes-memory-tyr` and `hermes-memory-shared`. Rule out fallback to the shared pilot credential or a direct Hub route. — 2027-01-02; `TN-MEMPALACE-800-004-GATEWAY-ISOLATION-EVIDENCE.md`.
-- [x] `TN-MEMPALACE-800-004.3` Have the owner arrange benign own/shared markers outside the read-only provider. Record allowed reads, a rejected peer-wing request and rejected listing and mutation tools. Use synthetic controls, not excluded content. — 2027-01-02; `TN-MEMPALACE-800-004-GATEWAY-ISOLATION-EVIDENCE.md` and `TN-MEMPALACE-800-005-G2-LIVE-EVIDENCE.md`.
+- [ ] `TN-MEMPALACE-800-004.1` Preserve the current Gateway revision and policy for rollback. Have the owner deploy [ax-gateway #111](https://github.com/SteynSean11/ax-gateway/pull/111) (`0618798`) or a reviewed successor. Verify the running process uses the scoped build before adding clients.
+- [ ] `TN-MEMPALACE-800-004.2` Provision `hermes_memory_tyr` through the approved rotation mechanism. Grant only `serve` and Hub search for `hermes-memory-tyr` and `hermes-memory-shared`. Rule out fallback to the shared pilot credential or a direct Hub route.
+- [ ] `TN-MEMPALACE-800-004.3` Have the owner arrange benign own/shared markers outside the read-only provider. Record allowed reads, a rejected peer-wing request and rejected listing and mutation tools. Use synthetic controls, not excluded content.
 - [ ] `TN-MEMPALACE-800-004.4` Recheck after credential rotation. Rehearse policy rollback and verify revoked access stays denied. Confirm the approved read-only policy is in force before the pilot.
 
 **[005 · `tyr` pilot](TN-MEMPALACE-800-005.md) — G2**
 
-- [ ] `TN-MEMPALACE-800-005.1` Confirm 002–004 are complete and obtain owner approval for the pilot revision and scope. Install and enable `apexsigma-mempalace` on `tyr` only, with native memory on and `write_mode: off`. Verify a direct OpenAI or Anthropic route; disable recall for unverified destinations. — 2027-01-02 live pilot evidence recorded in `TN-MEMPALACE-800-005-G2-LIVE-EVIDENCE.md`; predecessor closure reconciliation remains open.
-- [x] `TN-MEMPALACE-800-005.2` Record AT-01–AT-04: provider discovery, Gateway-only transport, envelope handling and live own/shared recall with a denied peer control. Distinguish fixture results from live observations. — 2027-01-02; `TN-MEMPALACE-800-005-G2-LIVE-EVIDENCE.md`.
-- [x] `TN-MEMPALACE-800-005.3` Record AT-05–AT-08 and AT-13: at most three excerpts and 1,500 characters, isolated cache, no writes, visible failure with empty recall during a pilot-only outage, and no secret or denied marker in output or logs. — 2027-01-02; `TN-MEMPALACE-800-005-G2-LIVE-EVIDENCE.md` and JSON evidence.
+- [ ] `TN-MEMPALACE-800-005.1` Confirm 002–004 are complete and obtain owner approval for the pilot revision and scope. Install and enable `apexsigma-mempalace` on `tyr` only, with native memory on and `write_mode: off`. Verify a direct OpenAI or Anthropic route; disable recall for unverified destinations.
+- [ ] `TN-MEMPALACE-800-005.2` Record AT-01–AT-04: provider discovery, Gateway-only transport, envelope handling and live own/shared recall with a denied peer control. Distinguish fixture results from live observations.
+- [ ] `TN-MEMPALACE-800-005.3` Record AT-05–AT-08 and AT-13: at most three excerpts and 1,500 characters, isolated cache, no writes, visible failure with empty recall during a pilot-only outage, and no secret or denied marker in output or logs.
 - [ ] `TN-MEMPALACE-800-005.4` Disable the provider and start a fresh session. Verify native memory and explicit MCP tools still work and Hub data is unchanged. Submit the live evidence for owner G2 acceptance; keep writes off.
 
 ### C. Verify persistence after G2

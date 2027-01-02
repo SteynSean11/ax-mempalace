@@ -1,11 +1,11 @@
 # PRD-MEMPALACE-800 — MemPalace Memory Provider Integration and Hardening
 
-**Track:** `T-MEMPALACE-800` (owner-ratified 2027-01-02)
-**Status:** Approved — owner-ratified 2027-01-02
+**Track:** `T-MEMPALACE-800` (proposed)  
+**Status:** Proposed — owner review required  
 **Date:** 2027-01-01  
 **Owner:** Sean Steyn  
 **Author:** Týr  
-**Authority:** Approved by the owner on 2027-01-02 for implementation through the G2 read-only pilot; G3/G4 require separate owner approval.
+**Authority:** Proposal only. No execution, publication or deployment is authorised by this document.
 
 ## 1. Executive summary
 

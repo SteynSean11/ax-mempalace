@@ -1,0 +1,13 @@
+{
+  "last_status": null,
+  "own_marker_present": false,
+  "payload_chars": 108,
+  "peer_marker_present": false,
+  "provider_available": true,
+  "shared_marker_present": false,
+  "stats": {
+    "error_transport": 1,
+    "errors": 1,
+    "recalls": 1
+  }
+}
