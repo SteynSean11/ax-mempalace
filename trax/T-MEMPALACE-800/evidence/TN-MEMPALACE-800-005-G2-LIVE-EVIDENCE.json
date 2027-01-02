@@ -34,7 +34,9 @@
   "profile": "tyr",
   "provider_all_tool_names_method": false,
   "provider_available": true,
+  "provider_branch_note": "ax-mempalace beta after #19 and #21",
   "provider_reason": "",
+  "provider_revision": "508f6a3fb0ff4e7da95f09edf0fd78f8393460d7",
   "provider_tool_schemas": [],
   "recall": {
     "budget_chars_within_1500": true,
