@@ -1018,8 +1018,9 @@ class Provider(MemoryProvider):
         used = len(header)
         count = 0
         for row in rows:
-            body = _normalize_text(row.get("text") or row.get("content"))
-            if not body:
+            raw = row.get("text") or row.get("content")
+            body = raw if isinstance(raw, str) else ""
+            if not body.strip():
                 continue
             wing = str(row.get("wing", ""))
             provenance = wing
